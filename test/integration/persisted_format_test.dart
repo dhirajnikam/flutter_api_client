@@ -110,12 +110,12 @@ void main() {
   });
 
   group('1.12 HiveCacheStore entry', () {
-    String entry112(String key) => jsonEncode({
+    String entry112(String key, {String? savedAt}) => jsonEncode({
       'key': key,
       'statusCode': 200,
       'headers': {'content-type': 'application/json', 'etag': '"v7"'},
       'body': base64Encode(utf8.encode('{"name":"cached"}')),
-      'savedAt': DateTime.now().toIso8601String(),
+      'savedAt': savedAt ?? DateTime.now().toIso8601String(),
       'etag': '"v7"',
     });
     String boxKey(String key) => sha256.convert(utf8.encode(key)).toString();
@@ -123,7 +123,10 @@ void main() {
     test('is read back field for field', () async {
       final box = await _openBox('cache_112');
       const key = 'GET https://api.example.com/profile';
-      await box.put(boxKey(key), entry112(key));
+      await box.put(
+        boxKey(key),
+        entry112(key, savedAt: '2026-11-30T09:00:00.000Z'),
+      );
 
       final e = await HiveCacheStore(box).read(key);
       expect(e, isNotNull);
@@ -132,6 +135,7 @@ void main() {
       expect(e.headers['content-type'], 'application/json');
       expect(e.bodyBytes, Uint8List.fromList(utf8.encode('{"name":"cached"}')));
       expect(e.etag, '"v7"');
+      expect(e.savedAt, DateTime.utc(2026, 11, 30, 9));
       expect(await HiveCacheStore(box).keys(), [key]);
     });
 
