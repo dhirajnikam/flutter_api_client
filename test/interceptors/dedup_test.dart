@@ -433,8 +433,8 @@ void main() {
         ]);
 
         expect(hits, 2);
-        expect(results[0].dataOrNull, {'auth': 'Bearer user-a'});
-        expect(results[1].dataOrNull, {'auth': 'Bearer user-b'});
+        expect(results[0].data, {'auth': 'Bearer user-a'});
+        expect(results[1].data, {'auth': 'Bearer user-b'});
       },
     );
   });

@@ -98,7 +98,6 @@ class ResponseDecoder {
   ) {
     switch (type) {
       case ResponseType.bytes:
-      case ResponseType.stream:
         return res.bodyBytes;
       case ResponseType.plainText:
         return _text(res.bodyBytes);
@@ -127,7 +126,6 @@ class ResponseDecoder {
   ) {
     switch (type) {
       case ResponseType.bytes:
-      case ResponseType.stream:
         return res.bodyBytes;
       case ResponseType.plainText:
         try {

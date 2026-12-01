@@ -527,7 +527,8 @@ void main() {
     }
   });
 
-  group('OfflineAutoReplay', () {
+  // Ported from the removed OfflineAutoReplay to its replacement.
+  group('OfflineSyncManager connectivity', () {
     test('replays when connectivity emits online', () async {
       final store = InMemoryOfflineQueueStore();
       await store.enqueue(
@@ -543,12 +544,13 @@ void main() {
         ..on('POST', RegExp(r'/save$'), statusCode: 200, body: {'ok': true});
 
       final reports = <OfflineReplayReport>[];
-      final auto = OfflineAutoReplay(
-        replayer: OfflineQueueReplayer(store: store, client: _client(mock)),
-        onReplayed: reports.add,
-      );
       final conn = StreamController<bool>();
-      auto.bind(conn.stream);
+      final auto = OfflineSyncManager(
+        replayer: OfflineQueueReplayer(store: store, client: _client(mock)),
+        onlineStream: conn.stream,
+        onReport: reports.add,
+      );
+      auto.start();
 
       conn.add(false); // offline: no replay
       await Future<void>.delayed(Duration.zero);

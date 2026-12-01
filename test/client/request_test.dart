@@ -120,7 +120,7 @@ void main() {
         'name',
         decoder: (json) => (json as Map)['name'] as String,
       );
-      expect(result.dataOrNull, 'Bob');
+      expect(result.data, 'Bob');
     });
 
     test(

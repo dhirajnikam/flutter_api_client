@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -199,6 +201,88 @@ void main() {
       expect(res.error!.message, 'outer');
     });
   });
+
+  group('Factories take the options directly', () {
+    test('withToken, withStorage and test forward every option', () {
+      const charset = _Latin1();
+      const serializer = JsonRequestBodySerializer(charset: charset);
+      const codec = _EnvelopeCodec();
+      const encoder = QueryEncoder(includeNulls: true);
+      bool ok(int c) => c == 299;
+      final configs = [
+        ApiClientConfig.withToken(
+          baseUrl: 'https://a',
+          getAccessToken: () async => null,
+          defaultHeaders: const {'X': '1'},
+          defaultAccept: 'a/b',
+          defaultAcceptLanguage: 'fr',
+          defaultContentType: 'c/d',
+          authHeaderName: 'X-Auth',
+          bodySerializer: serializer,
+          responseJsonCodec: codec,
+          charset: charset,
+          queryEncoder: encoder,
+          isSuccessStatus: ok,
+        ),
+        ApiClientConfig.withStorage(
+          baseUrl: 'https://a',
+          tokenStorage: MemoryTokenStorage(),
+          defaultHeaders: const {'X': '1'},
+          defaultAccept: 'a/b',
+          defaultAcceptLanguage: 'fr',
+          defaultContentType: 'c/d',
+          authHeaderName: 'X-Auth',
+          bodySerializer: serializer,
+          responseJsonCodec: codec,
+          charset: charset,
+          queryEncoder: encoder,
+          isSuccessStatus: ok,
+        ),
+        ApiClientConfig.test(
+          baseUrl: 'https://a',
+          adapter: MockAdapter(),
+          defaultHeaders: const {'X': '1'},
+          defaultAccept: 'a/b',
+          defaultAcceptLanguage: 'fr',
+          defaultContentType: 'c/d',
+          authHeaderName: 'X-Auth',
+          bodySerializer: serializer,
+          responseJsonCodec: codec,
+          charset: charset,
+          queryEncoder: encoder,
+          isSuccessStatus: ok,
+        ),
+      ];
+      for (final c in configs) {
+        expect(c.defaultHeaders, {'X': '1'});
+        expect(c.defaultAccept, 'a/b');
+        expect(c.defaultAcceptLanguage, 'fr');
+        expect(c.defaultContentType, 'c/d');
+        expect(c.authHeaderName, 'X-Auth');
+        expect(c.bodySerializer, same(serializer));
+        expect(c.responseJsonCodec, same(codec));
+        expect(c.charset, same(charset));
+        expect(c.queryEncoder, same(encoder));
+        expect(c.isSuccessStatus(299), isTrue);
+        expect(c.isSuccessStatus(200), isFalse);
+      }
+    });
+
+    test('factory defaults match the main constructor', () {
+      final f = ApiClientConfig.test(
+        baseUrl: 'https://a',
+        adapter: MockAdapter(),
+      );
+      final c = ApiClientConfig(baseUrl: 'https://a');
+      expect(f.defaultHeaders, c.defaultHeaders);
+      expect(f.defaultAccept, c.defaultAccept);
+      expect(f.defaultAcceptLanguage, c.defaultAcceptLanguage);
+      expect(f.defaultContentType, c.defaultContentType);
+      expect(f.authHeaderName, c.authHeaderName);
+      expect(f.isSuccessStatus(204), isTrue);
+      expect(f.isSuccessStatus(300), isFalse);
+    });
+  });
 }
 
 /// Unwraps a `{"data": …}` envelope.
@@ -208,4 +292,12 @@ class _EnvelopeCodec implements ResponseJsonCodec {
   Object? decode(String source) =>
       (const DefaultResponseJsonCodec().decode(source)
           as Map<String, dynamic>)['data'];
+}
+
+class _Latin1 implements Charset {
+  const _Latin1();
+  @override
+  String decode(List<int> bytes) => latin1.decode(bytes);
+  @override
+  List<int> encode(String text) => latin1.encode(text);
 }

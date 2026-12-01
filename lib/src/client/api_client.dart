@@ -17,80 +17,13 @@ import 'response_handler.dart';
 import 'api_client_config.dart';
 import 'response_decoder.dart';
 
-/// Public API of an HTTP client.
-///
-/// Every method returns an [ApiResult]; transport, HTTP, and decode failures
-/// are surfaced as a [Failure], never thrown. Pass a [decoder] to turn the
-/// JSON body into `T`; without one, `T` must match the raw decoded shape.
-@Deprecated(
-  'Single-implementation interface with no injection point. Depend on '
-  'ApiClient directly (Dart can fake concrete classes). To be removed in 2.0.0.',
-)
-abstract class ApiClientInterface {
-  /// Sends a GET to [endpoint].
-  Future<ApiResult<T>> get<T>(
-    String endpoint, {
-    bool includeToken = true,
-    RequestOptions? options,
-    T Function(Object json)? decoder,
-  });
-
-  /// Sends a POST with [data] as the body, or as multipart when [isMultipart].
-  Future<ApiResult<T>> post<T>(
-    String endpoint,
-    dynamic data, {
-    bool includeToken = true,
-    bool isMultipart = false,
-    RequestOptions? options,
-    T Function(Object json)? decoder,
-  });
-
-  /// Sends a PUT with [data] as the body, or as multipart when [isMultipart].
-  Future<ApiResult<T>> put<T>(
-    String endpoint,
-    dynamic data, {
-    bool includeToken = true,
-    bool isMultipart = false,
-    RequestOptions? options,
-    T Function(Object json)? decoder,
-  });
-
-  /// Sends a PATCH with [data] as the body, or as multipart when [isMultipart].
-  Future<ApiResult<T>> patch<T>(
-    String endpoint,
-    dynamic data, {
-    bool includeToken = true,
-    bool isMultipart = false,
-    RequestOptions? options,
-    T Function(Object json)? decoder,
-  });
-
-  /// Sends a DELETE to [endpoint].
-  Future<ApiResult<T>> delete<T>(
-    String endpoint, {
-    bool includeToken = true,
-    RequestOptions? options,
-    T Function(Object json)? decoder,
-  });
-
-  /// Sends a QUERY with [data] as the request body.
-  ///
-  /// QUERY is a safe, idempotent, cacheable method — like GET, but it carries
-  /// a request body so complex queries can be expressed without cramming them
-  /// into the URL. Standardized in RFC 10008:
-  /// <https://www.rfc-editor.org/rfc/rfc10008.html>.
-  Future<ApiResult<T>> query<T>(
-    String endpoint,
-    dynamic data, {
-    bool includeToken = true,
-    RequestOptions? options,
-    T Function(Object json)? decoder,
-  });
-}
-
 /// HTTP API client with pluggable transport, interceptors, retries, caching,
 /// dedup, refresh-queue auth, and spec-driven mocks.
-class ApiClient implements ApiClientInterface {
+///
+/// Every method returns an [ApiResult]; transport, HTTP, and decode failures
+/// are surfaced as a [Failure], never thrown. Pass a `decoder` to turn the
+/// JSON body into `T`; without one, `T` must match the raw decoded shape.
+class ApiClient {
   ApiClient(ApiClientConfig config)
     : _config = config,
       _adapter = config.adapter ?? DefaultHttpAdapter(),
@@ -166,7 +99,7 @@ class ApiClient implements ApiClientInterface {
     );
   });
 
-  @override
+  /// Sends a GET to [endpoint].
   Future<ApiResult<T>> get<T>(
     String endpoint, {
     bool includeToken = true,
@@ -180,7 +113,7 @@ class ApiClient implements ApiClientInterface {
     decoder: decoder,
   );
 
-  @override
+  /// Sends a POST with [data] as the body, or as multipart when [isMultipart].
   Future<ApiResult<T>> post<T>(
     String endpoint,
     dynamic data, {
@@ -198,7 +131,7 @@ class ApiClient implements ApiClientInterface {
     decoder: decoder,
   );
 
-  @override
+  /// Sends a PUT with [data] as the body, or as multipart when [isMultipart].
   Future<ApiResult<T>> put<T>(
     String endpoint,
     dynamic data, {
@@ -216,7 +149,7 @@ class ApiClient implements ApiClientInterface {
     decoder: decoder,
   );
 
-  @override
+  /// Sends a PATCH with [data] as the body, or as multipart when [isMultipart].
   Future<ApiResult<T>> patch<T>(
     String endpoint,
     dynamic data, {
@@ -234,7 +167,7 @@ class ApiClient implements ApiClientInterface {
     decoder: decoder,
   );
 
-  @override
+  /// Sends a DELETE to [endpoint].
   Future<ApiResult<T>> delete<T>(
     String endpoint, {
     bool includeToken = true,
@@ -248,7 +181,12 @@ class ApiClient implements ApiClientInterface {
     decoder: decoder,
   );
 
-  @override
+  /// Sends a QUERY with [data] as the request body.
+  ///
+  /// QUERY is a safe, idempotent, cacheable method — like GET, but it carries
+  /// a request body so complex queries can be expressed without cramming them
+  /// into the URL. Standardized in RFC 10008:
+  /// <https://www.rfc-editor.org/rfc/rfc10008.html>.
   Future<ApiResult<T>> query<T>(
     String endpoint,
     dynamic data, {

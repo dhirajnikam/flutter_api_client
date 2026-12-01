@@ -12,6 +12,22 @@
   `RequestOptions.cachePolicy` is typed `CachePolicy?`.
 * `RetryPolicyInterface` and `CachePolicyInterface` are removed. Use
   `RetryPolicy` and `CachePolicy`.
+* Removed the 1.x deprecations:
+  * `ApiResult.dataOrNull` / `errorOrNull`: use `data` / `error`.
+  * `RequestOptions.tag` (and its constructor and `copyWith` parameter).
+  * `ResponseType.stream`: use `ResponseType.bytes`, or `ApiClient.stream`
+    for an unbuffered body.
+  * `CachedTokenStorage.updateAccessToken` / `updateRefreshToken`: use
+    `setAccessToken` / `setRefreshToken`.
+  * `ApiClientInterface`: depend on `ApiClient`.
+  * `ClientCustomization` and the `customization:` parameter of
+    `ApiClientConfig.withToken` / `.withStorage` / `.test`. The factories now
+    take `defaultHeaders`, `defaultAccept`, `defaultAcceptLanguage`,
+    `defaultContentType`, `authHeaderName`, `bodySerializer`,
+    `responseJsonCodec`, `charset`, `queryEncoder` and `isSuccessStatus`
+    directly, with the main constructor's defaults.
+  * `OfflineAutoReplay`: use `OfflineSyncManager` with `onlineStream`.
+  * `GraphQLException`: read `GraphQLResponse.errors`.
 
 ## 1.12.0
 

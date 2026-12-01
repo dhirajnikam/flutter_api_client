@@ -26,7 +26,6 @@ class RequestOptions {
     this.cachePolicy,
     this.maxRequestBodyBytes,
     this.maxResponseBodyBytes,
-    this.tag,
   });
 
   /// Override or extra headers for this request.
@@ -70,10 +69,6 @@ class RequestOptions {
   /// Override the maximum buffered response body size in bytes.
   final int? maxResponseBodyBytes;
 
-  /// Arbitrary tag for interceptors to inspect.
-  @Deprecated('Nothing reads it. To be removed in 2.0.0.')
-  final Object? tag;
-
   RequestOptions copyWith({
     Map<String, String>? headers,
     Map<String, dynamic>? queryParameters,
@@ -89,7 +84,6 @@ class RequestOptions {
     CachePolicy? cachePolicy,
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
-    Object? tag,
   }) => RequestOptions(
     headers: headers ?? this.headers,
     queryParameters: queryParameters ?? this.queryParameters,
@@ -105,6 +99,5 @@ class RequestOptions {
     cachePolicy: cachePolicy ?? this.cachePolicy,
     maxRequestBodyBytes: maxRequestBodyBytes ?? this.maxRequestBodyBytes,
     maxResponseBodyBytes: maxResponseBodyBytes ?? this.maxResponseBodyBytes,
-    tag: tag ?? this.tag,
   );
 }

@@ -34,20 +34,3 @@ class GraphQLError {
   String toString() =>
       'GraphQLError($message${path == null ? '' : ' at $path'})';
 }
-
-/// Thrown / surfaced when a GraphQL response contains `errors`.
-@Deprecated(
-  'Never thrown by this package; read GraphQLResponse.errors. To '
-  'be removed in 2.0.0.',
-)
-class GraphQLException implements Exception {
-  GraphQLException(this.errors);
-
-  final List<GraphQLError> errors;
-
-  /// The first error's message, or a generic message when [errors] is empty.
-  String get message => errors.isEmpty ? 'GraphQL error' : errors.first.message;
-
-  @override
-  String toString() => 'GraphQLException: $message';
-}

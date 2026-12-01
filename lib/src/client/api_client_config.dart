@@ -121,9 +121,7 @@ class ApiClientConfig {
 
   /// Config whose auth token comes from a [getAccessToken] callback.
   ///
-  /// Pass [customization] to configure default headers, serialization, query
-  /// encoding, the auth header name, or the success predicate through a single
-  /// parameter (see [ClientCustomization]).
+  /// The remaining options mean the same as on the main constructor.
   factory ApiClientConfig.withToken({
     required String baseUrl,
     required Future<String?> Function() getAccessToken,
@@ -134,8 +132,17 @@ class ApiClientConfig {
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
-    ClientCustomization customization = const ClientCustomization(),
-  }) => _build(
+    Map<String, String>? defaultHeaders,
+    String defaultAccept = _json,
+    String defaultAcceptLanguage = _language,
+    String defaultContentType = _json,
+    String authHeaderName = _authHeader,
+    RequestBodySerializer bodySerializer = const JsonRequestBodySerializer(),
+    ResponseJsonCodec responseJsonCodec = const DefaultResponseJsonCodec(),
+    Charset charset = const Utf8Charset(),
+    QueryEncoder queryEncoder = const QueryEncoder(),
+    bool Function(int statusCode)? isSuccessStatus,
+  }) => ApiClientConfig(
     baseUrl: baseUrl,
     getAccessToken: getAccessToken,
     refreshToken: refreshToken,
@@ -145,13 +152,21 @@ class ApiClientConfig {
     maxRequestBodyBytes: maxRequestBodyBytes,
     maxResponseBodyBytes: maxResponseBodyBytes,
     interceptors: interceptors,
-    customization: customization,
+    defaultHeaders: defaultHeaders,
+    defaultAccept: defaultAccept,
+    defaultAcceptLanguage: defaultAcceptLanguage,
+    defaultContentType: defaultContentType,
+    authHeaderName: authHeaderName,
+    bodySerializer: bodySerializer,
+    responseJsonCodec: responseJsonCodec,
+    charset: charset,
+    queryEncoder: queryEncoder,
+    isSuccessStatus: isSuccessStatus,
   );
 
   /// Config whose auth token is read from (and refreshed into) [tokenStorage].
   ///
-  /// Pass [customization] to configure the extra options described on
-  /// [ClientCustomization].
+  /// The remaining options mean the same as on the main constructor.
   factory ApiClientConfig.withStorage({
     required String baseUrl,
     required TokenStorage tokenStorage,
@@ -162,8 +177,17 @@ class ApiClientConfig {
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
-    ClientCustomization customization = const ClientCustomization(),
-  }) => _build(
+    Map<String, String>? defaultHeaders,
+    String defaultAccept = _json,
+    String defaultAcceptLanguage = _language,
+    String defaultContentType = _json,
+    String authHeaderName = _authHeader,
+    RequestBodySerializer bodySerializer = const JsonRequestBodySerializer(),
+    ResponseJsonCodec responseJsonCodec = const DefaultResponseJsonCodec(),
+    Charset charset = const Utf8Charset(),
+    QueryEncoder queryEncoder = const QueryEncoder(),
+    bool Function(int statusCode)? isSuccessStatus,
+  }) => ApiClientConfig(
     baseUrl: baseUrl,
     tokenStorage: tokenStorage,
     refreshToken: refreshToken,
@@ -173,130 +197,53 @@ class ApiClientConfig {
     maxRequestBodyBytes: maxRequestBodyBytes,
     maxResponseBodyBytes: maxResponseBodyBytes,
     interceptors: interceptors,
-    customization: customization,
+    defaultHeaders: defaultHeaders,
+    defaultAccept: defaultAccept,
+    defaultAcceptLanguage: defaultAcceptLanguage,
+    defaultContentType: defaultContentType,
+    authHeaderName: authHeaderName,
+    bodySerializer: bodySerializer,
+    responseJsonCodec: responseJsonCodec,
+    charset: charset,
+    queryEncoder: queryEncoder,
+    isSuccessStatus: isSuccessStatus,
   );
 
   /// Config with no auth, wired to an injected [adapter] (e.g. a mock) for
   /// tests.
   ///
-  /// Pass [customization] to exercise custom serialization/query encoding in
-  /// tests (see [ClientCustomization]).
+  /// The remaining options mean the same as on the main constructor.
   factory ApiClientConfig.test({
     required String baseUrl,
     required HttpAdapter adapter,
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
-    ClientCustomization customization = const ClientCustomization(),
-  }) => _build(
-    baseUrl: baseUrl,
-    adapter: adapter,
-    maxRequestBodyBytes: maxRequestBodyBytes,
-    maxResponseBodyBytes: maxResponseBodyBytes,
-    interceptors: interceptors,
-    customization: customization,
-  );
-
-  /// Shared builder that resolves a [ClientCustomization] bundle onto the
-  /// primary constructor, keeping the null-means-default semantics in one place
-  /// so the three factories stay in sync.
-  static ApiClientConfig _build({
-    required String baseUrl,
-    TokenStorage? tokenStorage,
-    Future<String?> Function()? getAccessToken,
-    Future<bool> Function()? refreshToken,
-    Map<String, String> extraHeaders = const {},
-    Duration connectTimeout = const Duration(seconds: 30),
-    String authScheme = 'Bearer',
-    int? maxRequestBodyBytes,
-    int? maxResponseBodyBytes,
-    List<Interceptor> interceptors = const [],
-    HttpAdapter? adapter,
-    required ClientCustomization customization,
+    Map<String, String>? defaultHeaders,
+    String defaultAccept = _json,
+    String defaultAcceptLanguage = _language,
+    String defaultContentType = _json,
+    String authHeaderName = _authHeader,
+    RequestBodySerializer bodySerializer = const JsonRequestBodySerializer(),
+    ResponseJsonCodec responseJsonCodec = const DefaultResponseJsonCodec(),
+    Charset charset = const Utf8Charset(),
+    QueryEncoder queryEncoder = const QueryEncoder(),
+    bool Function(int statusCode)? isSuccessStatus,
   }) => ApiClientConfig(
     baseUrl: baseUrl,
-    tokenStorage: tokenStorage,
-    getAccessToken: getAccessToken,
-    refreshToken: refreshToken,
-    extraHeaders: extraHeaders,
-    connectTimeout: connectTimeout,
-    authScheme: authScheme,
+    adapter: adapter,
     maxRequestBodyBytes: maxRequestBodyBytes,
     maxResponseBodyBytes: maxResponseBodyBytes,
     interceptors: interceptors,
-    adapter: adapter,
-    defaultHeaders: customization.defaultHeaders,
-    defaultAccept: customization.defaultAccept ?? _json,
-    defaultAcceptLanguage: customization.defaultAcceptLanguage ?? _language,
-    defaultContentType: customization.defaultContentType ?? _json,
-    authHeaderName: customization.authHeaderName ?? _authHeader,
-    bodySerializer:
-        customization.bodySerializer ?? const JsonRequestBodySerializer(),
-    responseJsonCodec:
-        customization.responseJsonCodec ?? const DefaultResponseJsonCodec(),
-    charset: customization.charset ?? const Utf8Charset(),
-    queryEncoder: customization.queryEncoder ?? const QueryEncoder(),
-    isSuccessStatus: customization.isSuccessStatus,
+    defaultHeaders: defaultHeaders,
+    defaultAccept: defaultAccept,
+    defaultAcceptLanguage: defaultAcceptLanguage,
+    defaultContentType: defaultContentType,
+    authHeaderName: authHeaderName,
+    bodySerializer: bodySerializer,
+    responseJsonCodec: responseJsonCodec,
+    charset: charset,
+    queryEncoder: queryEncoder,
+    isSuccessStatus: isSuccessStatus,
   );
-}
-
-/// Immutable bundle of the client's fine-grained customization knobs.
-///
-/// Every field is nullable; a `null` field means "use the built-in default".
-/// It exists so the convenience factories
-/// (`ApiClientConfig.withToken` / `.withStorage` / `.test`) can expose the full
-/// customization surface through a single parameter instead of a long list.
-///
-/// The individual knobs are also available directly on the main
-/// [ApiClientConfig] constructor for discoverability.
-@Deprecated(
-  'Pass these options to the ApiClientConfig constructor '
-  'directly. To be removed in 2.0.0.',
-)
-class ClientCustomization {
-  const ClientCustomization({
-    this.defaultHeaders,
-    this.defaultAccept,
-    this.defaultAcceptLanguage,
-    this.defaultContentType,
-    this.bodySerializer,
-    this.responseJsonCodec,
-    this.charset,
-    this.queryEncoder,
-    this.authHeaderName,
-    this.isSuccessStatus,
-  });
-
-  /// Replaces the entire built-in default-header block when non-null.
-  final Map<String, String>? defaultHeaders;
-
-  /// Default `Accept` header value. Built-in default: `application/json`.
-  final String? defaultAccept;
-
-  /// Default `Accept-Language` header value (the locale). Built-in
-  /// default: `en`.
-  final String? defaultAcceptLanguage;
-
-  /// Default `Content-Type` for non-multipart requests. Built-in default:
-  /// `application/json`.
-  final String? defaultContentType;
-
-  /// Request body serializer. Built-in default: [JsonRequestBodySerializer].
-  final RequestBodySerializer? bodySerializer;
-
-  /// Response JSON parser. Built-in default: [DefaultResponseJsonCodec].
-  final ResponseJsonCodec? responseJsonCodec;
-
-  /// Response body charset. Built-in default: [Utf8Charset].
-  final Charset? charset;
-
-  /// URL query-string encoder. Built-in default: `const QueryEncoder()`.
-  final QueryEncoder? queryEncoder;
-
-  /// Authorization header name. Built-in default: `Authorization`.
-  final String? authHeaderName;
-
-  /// Predicate deciding whether a status code is a success. Built-in default:
-  /// `200 <= code < 300`.
-  final bool Function(int statusCode)? isSuccessStatus;
 }

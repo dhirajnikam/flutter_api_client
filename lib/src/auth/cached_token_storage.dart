@@ -70,16 +70,6 @@ class CachedTokenStorage implements TokenStorage {
     _enqueueWrite(() => _delegate.setRefreshToken(token));
   }
 
-  /// Fire-and-forget alias for [setAccessToken] when the caller does not need
-  /// the [Future]: updates the cache immediately and persists in the
-  /// background.
-  @Deprecated('Use setAccessToken. To be removed in 2.0.0.')
-  void updateAccessToken(String? token) => setAccessToken(token);
-
-  /// Fire-and-forget alias for [setRefreshToken]; see [updateAccessToken].
-  @Deprecated('Use setRefreshToken. To be removed in 2.0.0.')
-  void updateRefreshToken(String? token) => setRefreshToken(token);
-
   /// Drops the in-memory cache. Next read will hit the delegate.
   void clearCache() {
     _accessToken = null;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -134,14 +136,14 @@ void main() {
     test('cached returns memory first', () async {
       final s = CachedTokenStorage(MemoryTokenStorage(accessToken: 'c'));
       expect(await s.getAccessToken(), 'c');
-      s.updateAccessToken('new');
+      unawaited(s.setAccessToken('new'));
       expect(await s.getAccessToken(), 'new');
     });
 
     test('cached persists in background', () async {
       final inner = MemoryTokenStorage();
       final s = CachedTokenStorage(inner);
-      s.updateAccessToken('immediate');
+      unawaited(s.setAccessToken('immediate'));
       expect(await s.getAccessToken(), 'immediate');
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(await inner.getAccessToken(), 'immediate');
