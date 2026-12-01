@@ -75,11 +75,18 @@ sealed class ApiResult<T> {
 
   /// Map the success value to another type, passing failure through unchanged.
   ApiResult<R> map<R>(R Function(T data) transform) => switch (this) {
-    Success<T>(:final data, :final statusCode, :final headers) => Success<R>(
-      transform(data),
-      statusCode: statusCode,
-      headers: headers,
-    ),
+    Success<T>(
+      :final data,
+      :final statusCode,
+      :final headers,
+      :final fromCache,
+    ) =>
+      Success<R>(
+        transform(data),
+        statusCode: statusCode,
+        headers: headers,
+        fromCache: fromCache,
+      ),
     Failure<T>(:final error, :final statusCode) => Failure<R>(
       error,
       statusCode: statusCode,

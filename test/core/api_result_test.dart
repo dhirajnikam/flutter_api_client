@@ -27,6 +27,12 @@ void main() {
       expect(mapped, isA<Failure<int>>());
       expect((mapped as Failure<int>).error, err);
     });
+
+    test('keeps fromCache', () {
+      const r = Success<int>(1, statusCode: 200, fromCache: true);
+      expect((r.map((d) => '$d') as Success<String>).fromCache, isTrue);
+      expect(const Success<int>(1, statusCode: 200).fromCache, isFalse);
+    });
   });
 
   group('ApiResult convenience getters', () {
