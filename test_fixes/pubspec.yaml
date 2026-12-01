@@ -1,0 +1,10 @@
+name: flutter_api_client_test_fixes
+description: Golden tests for lib/fix_data.yaml (dart fix --compare-to-golden).
+publish_to: 'none'
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  flutter_api_client:
+    path: ../

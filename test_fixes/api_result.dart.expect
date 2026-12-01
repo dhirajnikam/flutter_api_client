@@ -1,0 +1,8 @@
+import 'package:flutter_api_client/flutter_api_client.dart';
+
+void use(ApiResult<int> result, Success<String> success) {
+  final int? value = result.data;
+  final ApiException? error = result.error;
+  final String? text = success.data;
+  print('$value $error $text');
+}

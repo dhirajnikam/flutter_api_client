@@ -1,6 +1,9 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  # Inputs for `dart fix --compare-to-golden`; they use the removed 1.x API.
+  exclude:
+    - test_fixes/**
   errors:
     deprecated_member_use_from_same_package: ignore
 

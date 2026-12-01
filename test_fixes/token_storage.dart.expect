@@ -1,0 +1,6 @@
+import 'package:flutter_api_client/flutter_api_client.dart';
+
+void use(CachedTokenStorage storage) {
+  storage.setAccessToken('access');
+  storage.setRefreshToken(null);
+}
