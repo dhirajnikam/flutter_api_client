@@ -6,7 +6,7 @@ import '../core/error_classification.dart';
 import '../core/api_result.dart';
 import '../core/request_options.dart';
 import 'offline_queue.dart';
-import 'queued_request_factory.dart';
+import 'outbox.dart';
 
 /// What happened to a single request during a replay pass.
 enum ReplayOutcome {

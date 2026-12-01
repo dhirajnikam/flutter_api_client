@@ -4,7 +4,7 @@ import '../core/api_result.dart';
 import '../core/request_options.dart';
 import 'offline_queue.dart';
 import 'offline_queue_replayer.dart';
-import 'queued_request_factory.dart';
+import 'outbox.dart';
 
 /// Optimistic offline mutations with pluggable local-data callbacks.
 ///
@@ -74,8 +74,6 @@ class OfflineMutations {
     RequestOptions? options,
     T Function(Object json)? decoder,
   }) async {
-    if (apply != null) await apply();
-
     final verb = method.toUpperCase();
     if (!offlineWriteMethods.contains(verb)) {
       throw ArgumentError.value(
@@ -84,11 +82,17 @@ class OfflineMutations {
         'OfflineMutations supports POST, PUT, PATCH, DELETE',
       );
     }
+    if (apply != null) await apply();
+
+    // Marked so an OfflineQueueInterceptor on [client] leaves the queueing to
+    // this method, which holds the rollback.
     final result = await client.request<T>(
       verb,
       endpoint,
       data: sendableBody(verb, body),
-      options: options,
+      options: (options ?? const RequestOptions()).copyWith(
+        headers: {...?options?.headers, offlineReplayHeader: '1'},
+      ),
       decoder: decoder,
     );
     if (result.isSuccess) return result;
@@ -101,10 +105,12 @@ class OfflineMutations {
       return result;
     }
 
-    final queued = newQueuedRequest(
+    // Only what the caller passed is known here: the client's default headers,
+    // base URL and configured credential header are resolved inside it.
+    final queued = captureWrite(
       method: verb,
       endpoint: endpoint,
-      headers: options?.headers ?? const {},
+      headers: {...?options?.extraHeaders, ...?options?.headers},
       includeToken: options?.includeToken ?? true,
       body: body,
       queryParameters: options?.queryParameters,
@@ -112,6 +118,11 @@ class OfflineMutations {
       priority: priority,
       replaySafety: replaySafety,
     );
+    if (queued == null) {
+      // Cannot be queued (multipart), so it will never sync: undo it now.
+      if (rollback != null) await rollback();
+      return result;
+    }
     if (rollback != null) _rollbacks[queued.id] = rollback;
     await store.enqueue(queued);
     return result;

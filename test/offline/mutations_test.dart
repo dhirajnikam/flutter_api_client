@@ -116,6 +116,72 @@ void main() {
       expect(queued.first.headers['x-tenant'], 'a');
     });
 
+    // A client that also carries OfflineQueueInterceptor must not queue a
+    // mutate() write twice (once by the interceptor, once by mutate).
+    for (final shared in [true, false]) {
+      test(
+          'queues a failed write once when the client also has '
+          'OfflineQueueInterceptor (${shared ? 'shared' : 'separate'} store)',
+          () async {
+        final mock = MockAdapter()
+          ..onRequest('POST', RegExp(r'/todos$'), (_) async {
+            throw const NetworkError('offline');
+          });
+        final mutationStore = InMemoryOfflineQueueStore();
+        final interceptorStore =
+            shared ? mutationStore : InMemoryOfflineQueueStore();
+        final client = ApiClient(ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
+        ));
+        final mutations =
+            OfflineMutations(client: client, store: mutationStore);
+
+        await mutations.mutate<dynamic>('POST', 'todos', const {'t': 1});
+
+        final total = await mutationStore.length +
+            (shared ? 0 : await interceptorStore.length);
+        expect(total, 1);
+        expect(await mutationStore.length, 1,
+            reason: 'mutate owns the record (it holds the rollback)');
+      });
+    }
+
+    test('queues extraHeaders and never an x-fac-* header', () async {
+      final mock = MockAdapter()
+        ..onRequest('POST', RegExp(r'/todos$'), (_) async {
+          throw const NetworkError('offline');
+        });
+      final store = InMemoryOfflineQueueStore();
+      await OfflineMutations(client: _client(mock), store: store)
+          .mutate<dynamic>(
+        'POST',
+        'todos',
+        const {'t': 1},
+        options: const RequestOptions(
+          headers: {'x-tenant': 'a', 'X-Fac-Spoof': '1'},
+          extraHeaders: {'x-extra': 'b'},
+        ),
+      );
+      final q = (await store.drain()).single;
+      expect(q.headers, {'x-tenant': 'a', 'x-extra': 'b'});
+    });
+
+    test('rejects an unsupported method before applying', () async {
+      var applied = false;
+      final mutations = OfflineMutations(
+        client: _client(MockAdapter()),
+        store: InMemoryOfflineQueueStore(),
+      );
+      await expectLater(
+        mutations.mutate<dynamic>('GET', 'todos', null,
+            apply: () async => applied = true),
+        throwsArgumentError,
+      );
+      expect(applied, isFalse);
+    });
+
     test('rejects unsupported methods', () async {
       final mutations = OfflineMutations(
         client: _client(MockAdapter()),

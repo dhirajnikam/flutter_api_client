@@ -1,5 +1,11 @@
+import '../core/form_data.dart';
 import '../interceptors/internal_headers.dart';
 import 'offline_queue.dart';
+
+/// Internal outbox: the one place a failed write becomes a [QueuedRequest].
+/// Both `OfflineQueueInterceptor` and `OfflineMutations.mutate` capture
+/// through [captureWrite]; each keeps its own gate (when to capture) and its
+/// own policy for a store that fails to persist.
 
 /// The writes the offline queue handles unless told otherwise.
 const Set<String> offlineWriteMethods = {'POST', 'PUT', 'PATCH', 'DELETE'};
@@ -11,22 +17,28 @@ Object? sendableBody(String method, Object? body) =>
 
 int _seq = 0;
 
-/// Builds the record persisted for a write that could not be sent.
+/// Builds the record persisted for a write that could not be sent, or `null`
+/// when it cannot be queued: a multipart payload (streams/files) cannot be
+/// serialized into the queue or faithfully replayed later.
 ///
 /// The credential header is never persisted (a replay attaches a fresh
-/// token), and neither are internal coordination headers.
-QueuedRequest newQueuedRequest({
+/// token), and neither are internal `x-fac-*` headers. [baseUrlOverride]
+/// should be the base URL the write was resolved against, so the replay
+/// targets the same host even if the client's default changes.
+QueuedRequest? captureWrite({
   required String method,
   required String endpoint,
   required Map<String, String> headers,
   bool Function(String name)? isCredential,
   bool includeToken = true,
   required Object? body,
+  bool isMultipart = false,
   required Map<String, dynamic>? queryParameters,
   required String? baseUrlOverride,
   required int priority,
   required ReplaySafety replaySafety,
 }) {
+  if (isMultipart || body is FormData) return null;
   final now = DateTime.now();
   return QueuedRequest(
     // The sequence keeps ids unique when two writes to the same endpoint land
@@ -51,17 +63,7 @@ QueuedRequest newQueuedRequest({
   );
 }
 
-/// Request header `OfflineQueueReplayer` sets on every request it re-issues,
-/// so `OfflineQueueInterceptor` can tell a replay apart from a fresh call and
-/// decline to queue it a second time.
-///
-/// Without it, replaying through a client that still has the offline
-/// interceptor attached (the wiring the README recommends, since the replay
-/// needs the same auth and base URL) re-queues every request that fails while
-/// still offline: the queue doubles on each pass and the duplicates carry a
-/// reset attempt count, so `maxAttempts` never dead-letters them. The replayer
-/// owns re-enqueueing, so the interceptor must stay out of the way.
-///
-/// It is a header rather than interceptor state because the replayer only has
-/// the public client API to send through.
+/// Request header marking a send whose queueing is owned by the outbox caller
+/// (`OfflineQueueReplayer` re-enqueues its own failures, `mutate` queues its
+/// own write), so `OfflineQueueInterceptor` must not queue it a second time.
 const String offlineReplayHeader = 'x-fac-offline-replay';
