@@ -198,7 +198,7 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 
 ### OfflineQueueInterceptor
 
-**Location**: `lib/src/offline/offline_queue_interceptor.dart`
+**Location**: `lib/src/interceptors/offline_queue/offline_queue_interceptor.dart`
 
 **Flow**:
 1. On network/timeout error, check `isOnline()`

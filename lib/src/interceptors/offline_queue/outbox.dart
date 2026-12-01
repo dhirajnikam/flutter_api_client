@@ -1,8 +1,8 @@
-import '../core/form_data.dart';
-import '../core/request_options.dart';
-import '../interceptors/interceptor.dart';
-import '../interceptors/internal_headers.dart';
-import '../interceptors/seeded_extra.dart';
+import '../../core/form_data.dart';
+import '../../core/request_options.dart';
+import '../interceptor.dart';
+import '../internal_headers.dart';
+import '../seeded_extra.dart';
 import 'offline_queue.dart';
 
 /// Internal outbox: the one place a failed write becomes a [QueuedRequest].

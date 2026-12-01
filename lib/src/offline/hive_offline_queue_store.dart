@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:hive/hive.dart';
 
-import 'offline_queue.dart';
+import '../interceptors/offline_queue/offline_queue.dart';
 
 /// Persistent Hive-backed queue store.
 class HiveOfflineQueueStore implements PeekableOfflineQueueStore {

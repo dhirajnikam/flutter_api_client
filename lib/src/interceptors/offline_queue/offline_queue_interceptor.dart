@@ -1,8 +1,8 @@
-import '../core/api_exception.dart';
-import '../core/error_classification.dart';
-import '../http/http_adapter.dart';
-import '../interceptors/interceptor.dart';
-import '../interceptors/internal_headers.dart';
+import '../../core/api_exception.dart';
+import '../../core/error_classification.dart';
+import '../../http/http_adapter.dart';
+import '../interceptor.dart';
+import '../internal_headers.dart';
 import 'offline_queue.dart';
 import 'outbox.dart';
 

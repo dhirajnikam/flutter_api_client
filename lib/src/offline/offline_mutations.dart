@@ -2,9 +2,9 @@ import '../client/api_client.dart';
 import '../core/error_classification.dart';
 import '../core/api_result.dart';
 import '../core/request_options.dart';
-import 'offline_queue.dart';
+import '../interceptors/offline_queue/offline_queue.dart';
+import '../interceptors/offline_queue/outbox.dart';
 import 'offline_queue_replayer.dart';
-import 'outbox.dart';
 
 /// Optimistic offline mutations with pluggable local-data callbacks.
 ///

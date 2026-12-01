@@ -111,8 +111,8 @@ export 'src/interceptors/retry/retry_interceptor.dart';
 // Offline queue
 export 'src/offline/hive_offline_queue_store.dart';
 export 'src/offline/offline_mutations.dart';
-export 'src/offline/offline_queue.dart';
-export 'src/offline/offline_queue_interceptor.dart';
+export 'src/interceptors/offline_queue/offline_queue.dart';
+export 'src/interceptors/offline_queue/offline_queue_interceptor.dart';
 export 'src/offline/offline_queue_replayer.dart';
 export 'src/offline/offline_sync_manager.dart';
 
