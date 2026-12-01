@@ -1,3 +1,25 @@
+## Unreleased
+
+### Added
+
+* `OfflineQueueReplayer.pendingCount`: how many queued requests the next pass
+  would try.
+
+### Fixed
+
+* `OfflineMutations.mutate` through a client that also has
+  `OfflineQueueInterceptor` queued a failed write twice (once per layer); the
+  write is now queued once, by `mutate`, into its own store. The interceptor's
+  `onQueued` does not fire for it.
+* `mutate` rejects an unsupported method before running `apply`, and a queued
+  mutation keeps the request's `extraHeaders`, like an intercepted write.
+
+### Changed
+
+* Replays and `mutate` sends are no longer marked with the internal
+  `x-fac-offline-replay` request header. Caller-supplied `x-fac-*` headers are
+  still never sent or persisted.
+
 ## 1.11.0
 
 **Release Date**: 2026-11-23  

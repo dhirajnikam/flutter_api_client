@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'offline_queue.dart';
 import 'offline_queue_replayer.dart';
 
 /// Drives [OfflineQueueReplayer] automatically from a connectivity signal.
@@ -157,11 +156,7 @@ class OfflineSyncManager {
     try {
       // Count what a pass can actually send: a store's raw length may include
       // an unreadable record that would otherwise block fetching forever.
-      final store = replayer.store;
-      final pending = store is PeekableOfflineQueueStore
-          ? (await store.peekAll()).length
-          : await store.length;
-      if (pending > 0) return false;
+      if (await replayer.pendingCount > 0) return false;
       for (final step in fetchSteps) {
         if (_disposed) return false;
         if (!await step()) return false;

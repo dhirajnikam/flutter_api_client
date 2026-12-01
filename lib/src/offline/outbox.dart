@@ -81,3 +81,25 @@ Future<T> sendOwnedByOutbox<T>(Future<T> Function() send) =>
 
 /// Whether the current code runs inside [sendOwnedByOutbox].
 bool get isOwnedByOutbox => Zone.current[_outboxOwnedKey] == true;
+
+/// Either store shape, adapted once so its users need not check it again.
+class OutboxStore {
+  OutboxStore(this.store) : keepsRecords = store is PeekableOfflineQueueStore;
+
+  final OfflineQueueStore store;
+
+  /// Whether records stay stored until removed (a peekable store). A
+  /// drain-only store hands every record over on [take], so nothing taken is
+  /// stored any more.
+  final bool keepsRecords;
+
+  /// Every pending record, in replay order.
+  Future<List<QueuedRequest>> take() => keepsRecords
+      ? (store as PeekableOfflineQueueStore).peekAll()
+      : store.drain();
+
+  /// Records a pass could send. A peekable store counts what it can read
+  /// back, so an unreadable record cannot hold the count above zero forever.
+  Future<int> get pendingCount async =>
+      keepsRecords ? (await take()).length : await store.length;
+}

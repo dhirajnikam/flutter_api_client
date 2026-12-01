@@ -164,12 +164,16 @@ class OfflineQueueReplayer {
     return pass;
   }
 
+  late final _outbox = OutboxStore(store);
+
+  /// Number of queued requests the next [replay] pass would try. Unlike
+  /// `store.length`, a record a peekable store cannot read back is not
+  /// counted, since no pass can send it.
+  Future<int> get pendingCount => _outbox.pendingCount;
+
   Future<OfflineReplayReport> _replayPass() async {
-    final s = store;
-    // A peekable store keeps every record until it is removed; a drain-only
-    // store has already handed them all over.
-    final persisted = s is PeekableOfflineQueueStore;
-    final pending = persisted ? await s.peekAll() : await s.drain();
+    final persisted = _outbox.keepsRecords;
+    final pending = await _outbox.take();
     if (compare != null) pending.sort(compare!);
     var succeeded = 0;
     var reEnqueued = 0;
