@@ -70,11 +70,12 @@ void main() {
 
       expect(res.isSuccess, true);
       expect(res.data, {'ok': true});
-      expect(received, [
-        4,
-        8,
-        11,
-      ], reason: 'one cumulative callback per chunk, ending at the body size');
+      const cumulative = [4, 8, 11];
+      expect(
+        received,
+        cumulative,
+        reason: 'one cumulative callback per chunk, ending at the body size',
+      );
       expect(reportedTotal, total, reason: 'total is the Content-Length');
     });
   });

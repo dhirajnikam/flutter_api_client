@@ -163,9 +163,12 @@ void main() {
         expect(first.data, {'doc': 'hello'});
         expect(hits, 2, reason: 'second call revalidates over the network');
         expect(second.isSuccess, true);
-        expect(second.data, {
-          'doc': 'hello',
-        }, reason: '304 must resolve to the cached body, not an empty one');
+        const cached = {'doc': 'hello'};
+        expect(
+          second.data,
+          cached,
+          reason: '304 must resolve to the cached body, not an empty one',
+        );
       },
     );
   });

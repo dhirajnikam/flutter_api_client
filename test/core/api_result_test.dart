@@ -91,9 +91,12 @@ void main() {
         final mapped = r.map((d) => d.toString());
         expect(mapped.isFailure, true);
         expect(mapped.statusCode, 500);
-        expect(mapped.headers, {
-          'retry-after': '5',
-        }, reason: 'header data on a mapped Failure must not be silently lost');
+        const headers = {'retry-after': '5'};
+        expect(
+          mapped.headers,
+          headers,
+          reason: 'header data on a mapped Failure must not be silently lost',
+        );
       },
     );
 

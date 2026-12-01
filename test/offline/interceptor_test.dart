@@ -89,9 +89,12 @@ void main() {
           ),
         );
 
-        await client.post<dynamic>('secure-save', {
-          'v': 1,
-        }, options: const RequestOptions(headers: {'x-tenant': 'tenant-a'}));
+        const body = {'v': 1};
+        await client.post<dynamic>(
+          'secure-save',
+          body,
+          options: const RequestOptions(headers: {'x-tenant': 'tenant-a'}),
+        );
 
         final queued = await store.drain();
         expect(queued, hasLength(1));
