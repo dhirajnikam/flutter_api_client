@@ -718,8 +718,8 @@ Pass interceptors to `ApiClientConfig.interceptors`. They run in
 > retry policy retries writes (`safeMethods` including `PUT`/`DELETE`/…). Then
 > only the final failure is queued. With retry ahead of it, a failed attempt is
 > queued once and the copy is removed if a later attempt reaches the server, but
-> a sync pass that runs during the retry backoff, or a drain-only store, can
-> still send it a second time.
+> a sync pass during the retry backoff, a cancel during the backoff, or a
+> drain-only store can still leave that copy to be sent.
 
 Each interceptor overrides one or more of:
 

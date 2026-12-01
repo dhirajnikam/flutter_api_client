@@ -77,6 +77,27 @@ void main() {
     expect(queued, isEmpty, reason: 'the server answered; nothing to replay');
   });
 
+  test(
+      '[Retry, Offline]: a write whose retry is cancelled in flight is '
+      'not queued', () async {
+    var sends = 0;
+    final mock = MockAdapter();
+    mock.onRequest('PUT', RegExp(r'/item$'), (_) async {
+      if (++sends == 1) throw const NetworkError('flaky');
+      throw const CancelError('cancelled');
+    });
+    final store = InMemoryOfflineQueueStore();
+    final res = await ApiClient(ApiClientConfig.test(
+      baseUrl: 'https://api.example.com',
+      adapter: mock,
+      interceptors: [retry(), offline(store)],
+    )).put<dynamic>('item', {'v': 1});
+    expect(sends, 2);
+    expect(res.isSuccess, isFalse);
+    expect(await store.length, 0,
+        reason: 'the caller cancelled; replaying behind their back is wrong');
+  });
+
   test('[Offline, Retry]: a write the retry delivered is not queued', () async {
     final (res, queued) = await _putFailingOnce((s) => [offline(s), retry()]);
     expect(res.isSuccess, isTrue);

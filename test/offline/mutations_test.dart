@@ -148,6 +148,29 @@ void main() {
       });
     }
 
+    test('never marks the caller\'s own options as outbox-owned', () async {
+      final mock = MockAdapter()
+        ..onRequest('POST', RegExp(r'/todos$'), (_) async {
+          throw const NetworkError('offline');
+        });
+      final mutationStore = InMemoryOfflineQueueStore();
+      final interceptorStore = InMemoryOfflineQueueStore();
+      final client = ApiClient(ApiClientConfig.test(
+        baseUrl: 'https://api.example.com',
+        adapter: mock,
+        interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
+      ));
+      // Not const: a const instance would be shared anyway.
+      final options = RequestOptions(headers: {'x-n': '${1}'});
+
+      await OfflineMutations(client: client, store: mutationStore)
+          .mutate<dynamic>('POST', 'todos', const {'t': 1}, options: options);
+      await client.post<dynamic>('todos', const {'t': 2}, options: options);
+
+      expect(await interceptorStore.length, 1,
+          reason: 'a plain write with the same options is still queued');
+    });
+
     test('queues extraHeaders and never an x-fac-* header', () async {
       final mock = MockAdapter()
         ..onRequest('POST', RegExp(r'/todos$'), (_) async {

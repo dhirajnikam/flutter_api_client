@@ -55,24 +55,27 @@ class OfflineQueueInterceptor extends Interceptor {
   /// drop the queued copy so a replay does not send it again.
   ///
   // ponytail: best effort only. A drain-only store may not support remove,
-  // and a sync pass that already took the record during the retry backoff
-  // still sends it. Put OfflineQueueInterceptor outside RetryInterceptor
+  // a sync pass that already took the record during the retry backoff still
+  // sends it, and a cancel during the backoff never reaches this interceptor. Put OfflineQueueInterceptor outside RetryInterceptor
   // to avoid both.
   @override
   Future<InterceptorResult> onResponse(
     InterceptedRequest req,
     AdapterResponse res,
   ) async {
-    final id = req.extra[_queuedIdKey];
-    if (id is String) {
-      req.extra[_queuedIdKey] = null;
-      try {
-        await store.remove(id);
-      } catch (_) {
-        // The response still reaches the caller.
-      }
-    }
+    await _dropQueuedCopy(req);
     return ResolveResult(res);
+  }
+
+  Future<void> _dropQueuedCopy(InterceptedRequest req) async {
+    final id = req.extra[_queuedIdKey];
+    if (id is! String) return;
+    req.extra[_queuedIdKey] = null;
+    try {
+      await store.remove(id);
+    } catch (_) {
+      // The caller's response or error still goes through.
+    }
   }
 
   @override
@@ -81,7 +84,12 @@ class OfflineQueueInterceptor extends Interceptor {
     ApiException error,
   ) async {
     if (!methods.contains(req.method.toUpperCase())) return RejectResult(error);
-    if (!error.isTransient) return RejectResult(error);
+    if (!error.isTransient) {
+      // A later attempt ended for good (e.g. cancelled): the queued copy of an
+      // earlier attempt must not be replayed behind the caller's back.
+      await _dropQueuedCopy(req);
+      return RejectResult(error);
+    }
     // A replay or a mutate() send is queued by its caller, never here.
     if (isOwnedByOutbox(req)) return RejectResult(error);
     // An earlier attempt of this request (a retry by an outer

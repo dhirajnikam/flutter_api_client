@@ -7,4 +7,8 @@ import '../core/request_options.dart';
 ///
 /// Tag only a fresh instance you just built, never a caller-owned or `const`
 /// one: every request sent with a tagged instance gets the entries.
+///
+// ponytail: keyed by instance, so code that copies the options before
+// `ApiClient` sends them (e.g. a subclass overriding `request`) drops the
+// entries. Move to a real field if that ever needs to work.
 final Expando<Map<Object, Object?>> seededExtra = Expando('seededExtra');

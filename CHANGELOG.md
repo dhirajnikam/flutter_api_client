@@ -36,19 +36,19 @@
   `message` / `error`, "Server returned an empty response", "An unknown error
   occurred.", …) instead of a generic `HTTP <status>`.
 * The default `ResponseHandler` reads error bodies with the configured
-  `responseJsonCodec` instead of `jsonDecode`, so a codec that unwraps an
-  envelope also changes where the error message is found.
+  `responseJsonCodec` instead of `jsonDecode`, so a non-JSON codec gets real
+  error messages. If an unwrapping codec drops the message, the handler falls
+  back to the `message` / `error` on the raw body.
 * The "received text/html" parse-error wording no longer depends on a custom
   handler's `isHtmlOrTextResponse`.
 * With `OfflineQueueInterceptor` below a `RetryInterceptor` that retries
   writes, every failed attempt queued its own copy, and a write the retry
   delivered stayed queued and was replayed. The write is now queued once
   (`onQueued` fires once), and the copy is removed when a later attempt gets a
-  response from the server, so no stale copy is left behind. With a drain-only
-  store, or a sync pass during the retry backoff, a copy can still be sent;
-  put `OfflineQueueInterceptor` before `RetryInterceptor` to avoid that.
-* When an unwrapping `responseJsonCodec` drops the error message, the default
-  handler falls back to the `message` / `error` on the raw body.
+  response from the server or fails for good (e.g. is cancelled in flight).
+  A copy can still be sent with a drain-only store, after a sync pass during
+  the retry backoff, or when the request is cancelled during the backoff; put
+  `OfflineQueueInterceptor` before `RetryInterceptor` to avoid all three.
 * An origin response that happens to carry an `x-fac-cache-hit` header is no
   longer mistaken for a cache-served one: `RetryInterceptor` retries it,
   `CacheInterceptor` caches it, and `CircuitBreakerInterceptor` counts it. The
