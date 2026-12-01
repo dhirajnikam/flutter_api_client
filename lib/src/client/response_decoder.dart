@@ -3,6 +3,7 @@ import '../core/api_result.dart';
 import '../core/response_type.dart';
 import '../core/serialization.dart';
 import '../http/http_adapter.dart';
+import '../interceptors/internal_headers.dart';
 
 /// True if [body] looks like HTML / plain text rather than JSON. Shared by
 /// `DefaultErrorMessageExtractor` and [ResponseDecoder], so a custom extractor
@@ -74,6 +75,7 @@ class ResponseDecoder {
         value,
         statusCode: res.statusCode,
         headers: res.headers,
+        fromCache: isServedFromCache(res),
       );
     } on ApiException catch (e) {
       return Failure<T>(e, statusCode: res.statusCode);

@@ -134,7 +134,12 @@ sealed class ApiResult<T> {
 
 /// Successful API result carrying the decoded body.
 final class Success<T> extends ApiResult<T> {
-  const Success(this.data, {required this.statusCode, this.headers = const {}});
+  const Success(
+    this.data, {
+    required this.statusCode,
+    this.headers = const {},
+    this.fromCache = false,
+  });
 
   @override
   final T data;
@@ -144,6 +149,11 @@ final class Success<T> extends ApiResult<T> {
 
   @override
   final Map<String, String> headers;
+
+  /// `true` when the body came from the cache rather than the origin: a cache
+  /// hit, a 304 the cache revalidated, or the cached body served when the
+  /// network failed.
+  final bool fromCache;
 }
 
 /// Failed API result carrying a typed [ApiException].

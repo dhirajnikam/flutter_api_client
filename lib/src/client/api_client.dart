@@ -229,6 +229,7 @@ class ApiClient {
         ),
         statusCode: res.statusCode,
         headers: res.headers,
+        fromCache: isServedFromCache(res),
       );
     }
     // The caller receives a Failure and never consumes the body, so an

@@ -48,8 +48,9 @@ class CacheInterceptor extends Interceptor {
         if (entry != null) return ResolveResult(_toResponse(entry));
         return ResolveResult(
           CacheFabricatedResponse(
+            hit: false,
             statusCode: 504,
-            headers: const {cacheHitHeader: cacheMissValue},
+            headers: const {},
             bodyBytes: Uint8List(0),
             reasonPhrase: 'Gateway Timeout (cache-only miss)',
           ),
@@ -143,8 +144,9 @@ class CacheInterceptor extends Interceptor {
   }
 
   AdapterResponse _toResponse(CacheEntry e) => CacheFabricatedResponse(
+    hit: true,
     statusCode: e.statusCode,
-    headers: {...e.headers, cacheHitHeader: cacheHitValue},
+    headers: e.headers,
     bodyBytes: e.bodyBytes,
   );
 

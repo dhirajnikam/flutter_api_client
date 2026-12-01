@@ -417,11 +417,9 @@ class _JsonPlaceholderTabState extends State<_JsonPlaceholderTab> {
       'posts',
       options: const RequestOptions(queryParameters: {'_limit': '5'}),
     );
-    if (res.isSuccess) {
-      final cacheHit = res.headers['x-fac-cache-hit'] == 'hit'
-          ? ' (CACHE HIT)'
-          : '';
-      final titles = (res.data ?? [])
+    if (res is Success<List<dynamic>>) {
+      final cacheHit = res.fromCache ? ' (CACHE HIT)' : '';
+      final titles = res.data
           .map((p) => '  • [${p['id']}] ${p['title']}')
           .join('\n');
       return 'Posts [${res.statusCode}]$cacheHit:\n$titles';
@@ -550,12 +548,10 @@ class _DogTabState extends State<_DogTab> {
     final res = await _dogClient.get<Map<String, dynamic>>(
       'api/breeds/image/random',
     );
-    if (res.isSuccess) {
-      final url = res.data?['message'] as String?;
+    if (res is Success<Map<String, dynamic>>) {
+      final url = res.data['message'] as String?;
       if (url != null) setState(() => _imageUrl = url);
-      final hit = res.headers['x-fac-cache-hit'] == 'hit'
-          ? ' (CACHE HIT)'
-          : ' (network)';
+      final hit = res.fromCache ? ' (CACHE HIT)' : ' (network)';
       return 'Random dog$hit:\n$url';
     }
     return 'Error [${res.statusCode}]';
@@ -565,12 +561,10 @@ class _DogTabState extends State<_DogTab> {
     final res = await _dogClient.get<Map<String, dynamic>>(
       'api/breeds/list/all',
     );
-    if (res.isSuccess) {
+    if (res is Success<Map<String, dynamic>>) {
       final breeds =
-          (res.data?['message'] as Map?)?.keys.take(10).join(', ') ?? '(none)';
-      final hit = res.headers['x-fac-cache-hit'] == 'hit'
-          ? ' (CACHE HIT)'
-          : ' (network)';
+          (res.data['message'] as Map?)?.keys.take(10).join(', ') ?? '(none)';
+      final hit = res.fromCache ? ' (CACHE HIT)' : ' (network)';
       return 'First 10 breeds$hit:\n$breeds';
     }
     return 'Error [${res.statusCode}]';

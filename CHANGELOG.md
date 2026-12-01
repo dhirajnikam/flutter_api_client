@@ -36,6 +36,11 @@
   and returning `null` falls back to `HTTP <status>`.
   `DefaultErrorMessageExtractor({charset})` keeps the 1.12 message rules.
   `ResponseHandlerInterface.isHtmlOrTextResponse` is gone.
+* `Success` gains `fromCache` (default `false`): `true` for a cache hit, a
+  304 the cache revalidated, and the cached body served when the network
+  failed, including for dedup followers that share such a response. The
+  `x-fac-cache-hit` response header is no longer added (silent change); read
+  `fromCache` instead. A `cacheOnly` miss is still a 504 `Failure`.
 
 ## 1.12.0
 

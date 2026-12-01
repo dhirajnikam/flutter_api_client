@@ -485,4 +485,59 @@ void main() {
     expect(calls, 2);
     expect(results.map((r) => r.data), everyElement({'call': 2}));
   });
+
+  test('dedup followers sharing a cached response keep fromCache', () async {
+    var hits = 0;
+    final mock = MockAdapter()
+      ..onRequest('GET', RegExp(r'/c$'), (_) async {
+        hits++;
+        return AdapterResponse(
+          statusCode: 200,
+          headers: const {'content-type': 'application/json'},
+          bodyBytes: _b('{"v":1}'),
+        );
+      });
+    final store = _CountingCacheStore();
+    final client = ApiClient(
+      ApiClientConfig.test(
+        baseUrl: 'https://api.example.com',
+        adapter: mock,
+        interceptors: [
+          DedupInterceptor(),
+          CacheInterceptor(
+            store: store,
+            defaultPolicy: CachePolicy.cacheFirst(),
+          ),
+        ],
+      ),
+    );
+    final warm = await client.get<dynamic>('c');
+    expect((warm as Success).fromCache, isFalse);
+
+    store.reads = 0;
+    final results = await Future.wait([
+      client.get<dynamic>('c'),
+      client.get<dynamic>('c'),
+      client.get<dynamic>('c'),
+    ]);
+    expect(hits, 1);
+    expect(
+      store.reads,
+      1,
+      reason: 'one leader read the cache; the rest followed',
+    );
+    for (final r in results) {
+      expect((r as Success).fromCache, isTrue);
+      expect(r.data, {'v': 1});
+    }
+  });
+}
+
+class _CountingCacheStore extends MemoryCacheStore {
+  int reads = 0;
+  @override
+  Future<CacheEntry?> read(String key) {
+    reads++;
+    return super.read(key);
+  }
 }

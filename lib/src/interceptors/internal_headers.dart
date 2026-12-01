@@ -16,26 +16,20 @@ Map<String, String> stripInternalHeaders(Map<String, String> headers) => {
     if (!isInternalHeader(entry.key)) entry.key: entry.value,
 };
 
-/// Response header the cache interceptor adds to responses it fabricated
-/// itself: `hit` for a body served from the store, `miss` for the synthetic
-/// 504 a `cacheOnly` miss resolves with. Informational only, kept because
-/// callers read it; nothing in the package decides anything from it, since an
-/// origin can send the same header. [isCacheFabricated] is what counts.
-const String cacheHitHeader = 'x-fac-cache-hit';
-
-const String cacheHitValue = 'hit';
-
-const String cacheMissValue = 'miss';
-
 /// A response the cache interceptor produced locally instead of the origin.
 /// The type is the provenance: an origin response can never be one.
 final class CacheFabricatedResponse extends AdapterResponse {
   CacheFabricatedResponse({
+    required this.hit,
     required super.statusCode,
     required super.headers,
     required super.bodyBytes,
     super.reasonPhrase,
   });
+
+  /// `true` when the body came from the store (a hit, a revalidated 304, or
+  /// the stale-on-error fallback); `false` for the synthetic `cacheOnly` 504.
+  final bool hit;
 }
 
 /// Whether the cache interceptor produced [res] locally (a hit, or the
@@ -43,6 +37,11 @@ final class CacheFabricatedResponse extends AdapterResponse {
 /// the origin, so it must not be retried, re-cached, or counted towards
 /// origin health.
 bool isCacheFabricated(AdapterResponse res) => res is CacheFabricatedResponse;
+
+/// Whether [res] carries a body the cache interceptor served from its store.
+/// Becomes `Success.fromCache`.
+bool isServedFromCache(AdapterResponse res) =>
+    res is CacheFabricatedResponse && res.hit;
 
 /// `InterceptedRequest.extra` key under which the auth interceptor records the
 /// name of the header it wrote the token to. Anything that persists or prints

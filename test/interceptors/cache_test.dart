@@ -167,7 +167,9 @@ void main() {
 
       expect(first.isSuccess, true);
       expect(second.isSuccess, true);
-      expect(second.headers['x-fac-cache-hit'], 'hit');
+      expect((first as Success).fromCache, isFalse);
+      expect((second as Success).fromCache, isTrue);
+      expect(second.headers, isNot(contains('x-fac-cache-hit')));
       expect(hits, 2);
     });
   });
@@ -190,7 +192,30 @@ void main() {
 
       final res = await client.get<dynamic>('missing');
       expect(res.statusCode, 504);
+      expect(res.isFailure, isTrue);
     });
+
+    test(
+      'a miss is never fromCache, even under a lenient success rule',
+      () async {
+        final client = ApiClient(
+          ApiClientConfig(
+            baseUrl: 'https://api.example.com',
+            adapter: MockAdapter(),
+            isSuccessStatus: (_) => true,
+            interceptors: [
+              CacheInterceptor(
+                store: MemoryCacheStore(),
+                defaultPolicy: CachePolicy.cacheOnly(),
+              ),
+            ],
+          ),
+        );
+        final res = await client.get<dynamic>('missing');
+        expect(res.statusCode, 504);
+        expect((res as Success).fromCache, isFalse);
+      },
+    );
 
     test('returns cached entry when populated', () async {
       var hits = 0;
@@ -236,7 +261,8 @@ void main() {
 
       final res = await cacheOnlyClient.get<dynamic>('item');
       expect(res.isSuccess, true);
-      expect(res.headers['x-fac-cache-hit'], 'hit');
+      expect((res as Success).fromCache, isTrue);
+      expect(res.headers, isNot(contains('x-fac-cache-hit')));
       expect(hits, 1);
     });
     test(
@@ -336,7 +362,8 @@ void main() {
 
       final r2 = await client.get<dynamic>('swr');
       expect(r2.isSuccess, true);
-      expect(r2.headers['x-fac-cache-hit'], 'hit');
+      expect((r2 as Success).fromCache, isTrue);
+      expect(r2.headers, isNot(contains('x-fac-cache-hit')));
       expect(hits, 1);
     });
   });
@@ -383,7 +410,8 @@ void main() {
         final r2 = await client.get<dynamic>('etag');
         expect(r2.isSuccess, true);
         expect(hits, 2);
-        expect(r2.headers['x-fac-cache-hit'], 'hit');
+        expect((r2 as Success).fromCache, isTrue);
+        expect(r2.headers, isNot(contains('x-fac-cache-hit')));
       },
     );
   });
@@ -690,7 +718,8 @@ void main() {
       expect(r1.isSuccess, true);
       expect(r2.isSuccess, true);
       expect(hits, 1);
-      expect(r2.headers['x-fac-cache-hit'], 'hit');
+      expect((r2 as Success).fromCache, isTrue);
+      expect(r2.headers, isNot(contains('x-fac-cache-hit')));
     });
   });
 
@@ -734,7 +763,7 @@ void main() {
   });
 
   test(
-    'an origin response carrying x-fac-cache-hit is cached and retried',
+    'an origin response carrying an x-fac- header is cached and retried',
     () async {
       var sends = 0;
       final mock = MockAdapter();
@@ -765,6 +794,7 @@ void main() {
 
       final res = await client.get<dynamic>('spoof');
       expect(res.isSuccess, isTrue);
+      expect((res as Success).fromCache, isFalse);
       expect(
         sends,
         2,
