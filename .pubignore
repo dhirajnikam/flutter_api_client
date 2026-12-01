@@ -26,6 +26,10 @@ MEMORY.md
 # Consumer-facing docs live in README.md, CHANGELOG.md, dartdoc on the public
 # API, and the example/ app — none of doc/ is needed by package users.
 doc/
+# Agent-skill config (issue tracker, triage labels, domain docs) and the
+# domain glossary: for working on the repo, not for package users.
+docs/
+GLOSSARY.md
 
 # Local-only files (mirrors .gitignore; see the note at the top)
 *.log

@@ -1,4 +1,9 @@
-## Unreleased
+## 1.12.0
+
+**Release Date**: 2026-12-01  
+**Type**: Minor Release (offline outbox, typed cache provenance, one response reader)  
+**Breaking Changes**: None. `OfflineQueueReplayer.pendingCount` is a new
+member, so a class that `implements OfflineQueueReplayer` must add it.
 
 ### Added
 
