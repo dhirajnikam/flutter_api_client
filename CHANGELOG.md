@@ -3,10 +3,12 @@
 ### Fixed
 
 * With a custom `isSuccessStatus` that treats a 2xx as a failure, the default
-  `ResponseHandler` now extracts the body's error message instead of falling
-  back to a generic `HTTP <status>`.
+  `ResponseHandler` now applies its usual failure messages (the body's
+  `message` / `error`, "Server returned an empty response", "An unknown error
+  occurred.", …) instead of a generic `HTTP <status>`.
 * The default `ResponseHandler` reads error bodies with the configured
-  `responseJsonCodec` instead of `jsonDecode`.
+  `responseJsonCodec` instead of `jsonDecode`, so a codec that unwraps an
+  envelope also changes where the error message is found.
 * The "received text/html" parse-error wording no longer depends on a custom
   handler's `isHtmlOrTextResponse`.
 
@@ -14,6 +16,11 @@
 
 * `ResponseHandler` takes optional `jsonCodec` and `isSuccessStatus`;
   `ApiClient` passes its config values to the default handler.
+
+### Deprecated
+
+* `ResponseHandlerInterface.isHtmlOrTextResponse`: no longer called by
+  `ApiClient`. To be removed from the interface in 2.0.0.
 
 ## 1.11.0
 

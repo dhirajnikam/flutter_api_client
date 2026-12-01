@@ -8,6 +8,13 @@ abstract class ResponseHandlerInterface {
   String? handleResponse(AdapterResponse response);
 
   /// True if the body looks like HTML/plain text instead of JSON.
+  ///
+  /// No longer consulted by `ApiClient`: decode errors use the built-in check,
+  /// so a custom handler cannot change their wording.
+  @Deprecated(
+    'No longer called by ApiClient; implement handleResponse only. '
+    'To be removed from the interface in 2.0.0.',
+  )
   bool isHtmlOrTextResponse(String responseBody);
 }
 
