@@ -330,7 +330,10 @@ The same skeleton refreshes reads. In the background callback, after the
 delegation check:
 
 ```dart
-final client = buildApiClient(); // with CacheInterceptor + HiveCacheStore
+final client = ApiClient(ApiClientConfig(
+  baseUrl: 'https://api.example.com', // plus your auth
+  cache: CacheInterceptor(store: HiveCacheStore(cacheBox)),
+));
 await client.get<dynamic>(
   'todos',
   options: RequestOptions(

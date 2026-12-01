@@ -2,7 +2,7 @@
 
 2.0 removes every 1.x deprecation, lets the package own the interceptor order,
 and finishes the offline outbox. The full list is in the
-[CHANGELOG](CHANGELOG.md#200-unreleased). Work through this guide in order:
+[CHANGELOG](CHANGELOG.md). Work through this guide in order:
 
 1. [Run `dart fix`](#1-run-dart-fix)
 2. [Move the bundled interceptors into their slots](#2-interceptor-list--slots)
@@ -34,7 +34,7 @@ makes these changes:
 | `ApiClientConfig(responseHandler: x)` | `ApiClientConfig(errorMessageExtractor: x)` |
 | `responseType: .stream` (dot shorthand) | `responseType: .bytes` |
 
-Three of these need a second look:
+Some of these need a second look:
 
 - **`ResponseType.stream` written out in full is not fixed.** The analyzer
   reports a removed enum value as `undefined_enum_constant`, and that
@@ -44,6 +44,10 @@ Three of these need a second look:
 - **`errorMessageExtractor:` only renames the argument.** The value's type
   changed as well, so a 1.x `ResponseHandler` passed there still doesn't
   compile. Port it as shown in [section 3](#errormessageextractor-replaces-responsehandler).
+- **`setAccessToken` / `setRefreshToken` return a `Future`**, where
+  `updateAccessToken` / `updateRefreshToken` returned `void`. The write still
+  happens in the background; with the `unawaited_futures` lint on, wrap the
+  call in `unawaited(...)` or `await` it.
 - **A class that `implements` a renamed type no longer compiles.** After the
   rename, `implements ApiClientInterface` becomes `implements ApiClient`,
   which asks for every `ApiClient` member, and `implements RetryPolicyInterface`
@@ -192,7 +196,7 @@ The options are `defaultHeaders`, `defaultAccept`, `defaultAcceptLanguage`,
 |---|---|
 | `ResponseType.stream` | `ResponseType.bytes`, or `ApiClient.stream` for an unbuffered body |
 | `RequestOptions(tag: ...)` | Removed; nothing read it. Delete the argument. |
-| `catch (e) on GraphQLException` | `GraphQLClient` never threw it. Read `GraphQLResponse.errors`. |
+| `on GraphQLException catch (e)` | `GraphQLClient` never threw it. Read `GraphQLResponse.errors`. |
 | `OfflineAutoReplay(replayer: r)..bind(onlineStream)` | `OfflineSyncManager(client: client, onlineStream: onlineStream)..start()` (below) |
 
 ### Offline: `OfflineMutations`, `OfflineSyncManager`, `ApiClient.offlineQueue`
@@ -338,7 +342,7 @@ These compile unchanged but behave differently.
 
 - **A failed response whose body the `responseJsonCodec` decodes to `null`**
   (for example a codec that unwraps `{"data": null}`) now gets `Failed to
-  parse the response. Please try again later.` instead of `null`.
+  parse the response. Please try again later.` instead of the text `null`.
 - **A `responseJsonCodec` that throws something other than a
   `FormatException`** no longer gives `Failed to process the response.` The
   body counts as undecodable: a `message` / `error` in the raw JSON is used,
