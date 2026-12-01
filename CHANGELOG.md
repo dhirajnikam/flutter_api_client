@@ -12,6 +12,11 @@
 * Replays and `mutate` sends are no longer marked with the internal
   `x-fac-offline-replay` request header. Caller-supplied `x-fac-*` headers are
   still never sent or persisted.
+* `x-fac-cache-hit` is still added to cache-produced responses, but is
+  informational only; no interceptor reads it any more.
+* `CircuitBreakerInterceptor` recognises its own fail-fast rejection by an
+  internal per-attempt send state instead of tracking the error object, so it
+  no longer depends on how `RetryInterceptor` re-wraps it. No behaviour change.
 
 ### Deprecated
 
@@ -35,6 +40,11 @@
   envelope also changes where the error message is found.
 * The "received text/html" parse-error wording no longer depends on a custom
   handler's `isHtmlOrTextResponse`.
+* An origin response that happens to carry an `x-fac-cache-hit` header is no
+  longer mistaken for a cache-served one: `RetryInterceptor` retries it,
+  `CacheInterceptor` caches it, and `CircuitBreakerInterceptor` counts it. The
+  bundled interceptors now recognise cache-produced responses by an internal
+  type instead of the header.
 
 ## 1.11.0
 

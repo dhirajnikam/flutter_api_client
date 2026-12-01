@@ -18,6 +18,17 @@ void main() {
           interceptors: [breaker],
         ));
 
+    test('a transport error marked sent:false still counts as a failure',
+        () async {
+      final mock = MockAdapter();
+      mock.onRequest('GET', RegExp(r'/refused$'), (_) async {
+        throw const NetworkError('connection refused', sent: false);
+      });
+      final breaker = CircuitBreakerInterceptor(failureThreshold: 1);
+      await buildClient(mock, breaker).get<dynamic>('refused');
+      expect(breaker.stateFor('api.example.com'), CircuitState.open);
+    });
+
     test('opens after the failure threshold and fails fast', () async {
       var sends = 0;
       final mock = MockAdapter();
@@ -357,15 +368,36 @@ void main() {
 
       test('responses the cache served locally do not decide the circuit',
           () async {
+        // Real cache-produced responses: a cacheOnly miss, then a hit.
+        final cache = CacheInterceptor(
+            store: MemoryCacheStore(), defaultPolicy: CachePolicy.cacheOnly());
+        Future<AdapterResponse> fromCache() async =>
+            ((await cache.onRequest(req())) as ResolveResult).response;
+        final miss = await fromCache();
+        expect(miss.statusCode, 504);
+        await CacheInterceptor(
+                store: cache.store, defaultPolicy: CachePolicy.cacheFirst())
+            .onResponse(req(), status(200));
+        final hit = await fromCache();
+        expect(hit.statusCode, 200);
+
+        final breaker = await halfOpen();
+        final probe = req();
+        await breaker.onRequest(probe);
+        await breaker.onResponse(probe, hit);
+        await breaker.onResponse(probe, miss);
+        expect(breaker.stateFor('api.example.com'), CircuitState.halfOpen);
+        await breaker.onResponse(probe, status(200));
+        expect(breaker.stateFor('api.example.com'), CircuitState.closed);
+      });
+
+      test('an origin response carrying the cache header still counts',
+          () async {
         final breaker = await halfOpen();
         final probe = req();
         await breaker.onRequest(probe);
         await breaker.onResponse(
             probe, status(200, {'x-fac-cache-hit': 'hit'}));
-        await breaker.onResponse(
-            probe, status(504, {'x-fac-cache-hit': 'miss'}));
-        expect(breaker.stateFor('api.example.com'), CircuitState.halfOpen);
-        await breaker.onResponse(probe, status(200));
         expect(breaker.stateFor('api.example.com'), CircuitState.closed);
       });
     });

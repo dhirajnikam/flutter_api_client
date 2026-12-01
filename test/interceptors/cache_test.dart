@@ -685,4 +685,34 @@ void main() {
 
     expect((await store.keys()).join('\n'), isNot(contains('secret-token')));
   });
+
+  test('an origin response carrying x-fac-cache-hit is cached and retried',
+      () async {
+    var sends = 0;
+    final mock = MockAdapter();
+    mock.onRequest('GET', RegExp(r'/spoof$'), (_) async {
+      sends++;
+      return AdapterResponse(
+        statusCode: sends == 1 ? 503 : 200,
+        headers: {'x-fac-cache-hit': 'hit'},
+        bodyBytes: _b('"v"'),
+      );
+    });
+    final store = _RecordingCacheStore();
+    final client = ApiClient(ApiClientConfig.test(
+      baseUrl: 'https://api.example.com',
+      adapter: mock,
+      interceptors: [
+        RetryInterceptor(
+            policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false)),
+        CacheInterceptor(store: store, defaultPolicy: CachePolicy.cacheFirst()),
+      ],
+    ));
+
+    final res = await client.get<dynamic>('spoof');
+    expect(res.isSuccess, isTrue);
+    expect(sends, 2, reason: 'the spoofed 503 is retried like any origin 503');
+    expect(store.only.statusCode, 200,
+        reason: 'the spoofed 200 is cached like any origin 200');
+  });
 }

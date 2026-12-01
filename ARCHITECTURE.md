@@ -154,6 +154,8 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 2. Add `If-None-Match` on next request
 3. On 304, return cached entry
 
+**Design Decision**: Responses the cache produces itself (hits, revalidated 304s, the `cacheOnly` 504) are a package-internal `AdapterResponse` subclass; retry, the breaker and the cache itself check that type, never a header, so an origin cannot pass itself off as the cache. The `x-fac-cache-hit` response header is still added for callers but decides nothing.
+
 **Design Decision**: Cache key is the method, the resolved URL and the request headers. Query params are part of the URL, so different params = different cache entries.
 
 **Design Decision**: The identity key (see `requestIdentityKey`) also includes the request headers — notably `Authorization`. Cached bodies must never leak across credentials, so a token refresh deliberately cold-starts the cache (and stops dedup coalescing) across the refresh boundary. The one-time re-fetch after a refresh is the accepted price of credential isolation.
@@ -216,7 +218,7 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 
 **Flow**: per-host circuits count consecutive transport failures (network/timeout errors and HTTP 5xx). At `failureThreshold` the circuit opens and requests to that host reject immediately with a `NetworkError` until `cooldown` elapses; then one half-open probe decides between closing (success) and reopening (failure). The admitted probe is tagged in the request's interceptor state (`InterceptedRequest.extra`, never sent), so its own retries from an interceptor below the breaker go through and its final outcome is recorded. While the circuit is open or half-open only that probe's outcome counts; late outcomes from earlier requests (or a replaced probe) are ignored. A probe whose outcome still goes unrecorded (e.g. cancelled) is replaced after another `cooldown`, so the circuit cannot stay half-open forever.
 
-**Design Decision**: rejections reuse `NetworkError` (marked `sent: false`, so replay can re-queue them without counting an attempt) rather than adding a new `ApiException` subtype — `ApiException` is sealed, so a new subtype would break user code that switches exhaustively. The breaker tags its own synthetic rejections by identity so the chain's error pass never counts a fail-fast as another origin failure. 4xx responses and cancellations never trip the circuit (they prove reachability or say nothing about it).
+**Design Decision**: rejections reuse `NetworkError` (marked `sent: false`, so replay can re-queue them without counting an attempt) rather than adding a new `ApiException` subtype — `ApiException` is sealed, so a new subtype would break user code that switches exhaustively. The breaker marks the rejected attempt as never sent (a package-internal `SendState` in `InterceptedRequest.extra`, which the chain resets per attempt and sets to "may have been sent" just before transport), so the chain's error pass never counts a fail-fast as another origin failure, however an interceptor below re-wraps the error. 4xx responses and cancellations never trip the circuit (they prove reachability or say nothing about it).
 
 ### Offline sync (OfflineSyncManager)
 
