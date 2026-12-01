@@ -4,6 +4,11 @@
 
 * The SDK floor is Dart 3.12 / Flutter 3.44.5 (`sdk: ^3.12.0`,
   `flutter: ">=3.44.5"`).
+* `OfflineQueueInterceptor`, `OfflineQueueStore`, `QueuedRequest` and the
+  rest of `offline_queue.dart` moved from `lib/src/offline/` to
+  `lib/src/interceptors/offline_queue/`. They are still exported from
+  `package:flutter_api_client/flutter_api_client.dart`; only deep `src/`
+  imports need updating.
 * `AdapterResponse`, `RetryPolicy` and `CachePolicy` (with `CacheMode`) moved
   to `lib/src/core/`. They are still exported from
   `package:flutter_api_client/flutter_api_client.dart`; only deep `src/`
@@ -51,8 +56,10 @@
 * `interceptors:` takes only custom interceptors, and they run once per call
   (again only when an auth refresh restarts the call), before dedup and cache,
   so headers they add count in the cache and dedup key. The new
-  `attemptInterceptors:` run on every retry attempt, next to the transport:
-  put `PrettyLogger`, `CurlLogger` and request signing there.
+  `attemptInterceptors:` run on every retry attempt, next to the transport,
+  on a copy of the request: headers they add are not in the cache or dedup
+  key and are not stored with a queued write, and a cache hit never reaches
+  them. Put `PrettyLogger`, `CurlLogger` and request signing there.
 * A `DedupInterceptor`, `CacheInterceptor`, `OfflineQueueInterceptor`,
   `CircuitBreakerInterceptor` or `RetryInterceptor` (or a subclass) in
   `interceptors:` or `attemptInterceptors:` throws an `ArgumentError` naming

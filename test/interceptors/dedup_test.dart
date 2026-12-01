@@ -346,42 +346,40 @@ void main() {
     // The retried copy carries the header a later interceptor added, so its
     // identity key differs from the one the entry was registered under. The
     // entry must still be released, or the next identical GET waits on it.
+    // ApiClient runs attemptInterceptors on a copy the slots never see, so
+    // this composes an InterceptorChain directly, as an app may.
     test(
       'a header added downstream does not leak the in-flight entry',
       () async {
         var calls = 0;
-        final mock = MockAdapter();
-        mock.onRequest('GET', RegExp(r'/stamped$'), (req) async {
-          calls++;
-          return AdapterResponse(
-            statusCode: calls == 1 ? 503 : 200,
-            headers: const {},
-            bodyBytes: _b('{"ok":true}'),
-          );
-        });
-        final client = ApiClient(
-          ApiClientConfig.test(
-            baseUrl: 'https://api.example.com',
-            adapter: mock,
-            dedup: DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-            retry: RetryInterceptor(
-              policy: RetryPolicy(
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-              ),
+        final chain = InterceptorChain([
+          DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+          RetryInterceptor(
+            policy: RetryPolicy(
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
             ),
-            attemptInterceptors: [_AddHeaderInterceptor()],
           ),
+          _AddHeaderInterceptor(),
+        ]);
+        Future<AdapterResponse> send() => chain.run(
+          request: _req(endpoint: 'stamped'),
+          transport: (_) async {
+            calls++;
+            return AdapterResponse(
+              statusCode: calls == 1 ? 503 : 200,
+              headers: const {},
+              bodyBytes: _b('{"ok":true}'),
+            );
+          },
         );
 
-        final first = await client.get<dynamic>('stamped');
-        expect(first.isSuccess, true);
+        final first = await send();
+        expect(first.statusCode, 200);
         expect(calls, 2);
 
-        final second = await client
-            .get<dynamic>('stamped')
-            .timeout(const Duration(seconds: 1));
-        expect(second.isSuccess, true);
+        final second = await send().timeout(const Duration(seconds: 1));
+        expect(second.statusCode, 200);
         expect(calls, 3);
       },
     );

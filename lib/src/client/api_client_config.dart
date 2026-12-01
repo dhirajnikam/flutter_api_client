@@ -127,9 +127,11 @@ class ApiClientConfig {
   /// [retry] and next to the transport. Use them for the loggers
   /// (`PrettyLogger`, `CurlLogger`) and for request signing.
   ///
-  /// Headers they add are not part of the cache or dedup key, and are not
-  /// stored with a queued offline write. Bundled interceptors are rejected as
-  /// for [interceptors].
+  /// They run on a copy of each attempt's request, so headers they add are
+  /// not part of the cache or dedup key and are not stored with a queued
+  /// offline write (a replay is signed afresh). They see only attempts that
+  /// reach the transport: a cache hit or a circuit-breaker fail-fast never
+  /// gets to them. Bundled interceptors are rejected as for [interceptors].
   final List<Interceptor> attemptInterceptors;
 
   /// Collapses identical in-flight requests. Outside [cache], so followers
@@ -150,8 +152,8 @@ class ApiClientConfig {
 
   /// Retries failed attempts. A retry passes through the slots again on the
   /// way out (so an open [circuitBreaker] can cut it short), but the slots
-  /// see only the final outcome on the way back, and [interceptors] see the
-  /// call once.
+  /// see only the final outcome on the way back. [interceptors] see the call
+  /// once, and [attemptInterceptors] see every attempt.
   final RetryInterceptor? retry;
 
   /// Transport. Defaults to [DefaultHttpAdapter] when omitted.

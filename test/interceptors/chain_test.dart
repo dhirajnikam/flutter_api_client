@@ -401,56 +401,50 @@ void main() {
   // A custom interceptor may proceed with a request it built by hand rather
   // than mutating or copying the one it was given. The built-in interceptors'
   // per-request state must survive that, or their bookkeeping silently resets.
+  // ApiClient keeps custom interceptors in chains of their own, so these
+  // compose an InterceptorChain directly, as an app may.
   group('Interceptor state survives a rebuilt request', () {
     test('retry still stops at maxAttempts', () async {
       var calls = 0;
-      final adapter = MockAdapter()
-        ..onRequest('GET', '/flaky', (_) async {
-          calls++;
-          return AdapterResponse(
-            statusCode: 503,
-            headers: const {},
-            bodyBytes: Uint8List(0),
-          );
-        });
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: adapter,
-          retry: RetryInterceptor(
-            policy: RetryPolicy(maxAttempts: 2, baseDelay: Duration.zero),
-          ),
-          // Per attempt, so it rebuilds every request retry sends.
-          attemptInterceptors: [_Rebuilder()],
+      final chain = InterceptorChain([
+        _Rebuilder(),
+        RetryInterceptor(
+          policy: RetryPolicy(maxAttempts: 2, baseDelay: Duration.zero),
         ),
+      ]);
+
+      final res = await chain.run(
+        request: _req(),
+        transport: (_) async {
+          calls++;
+          return _ok('"busy"', 503);
+        },
       );
 
-      final res = await client.get<dynamic>('/flaky');
-
       expect(calls, 2);
-      expect(res.error, isA<HttpError>());
+      expect(res.statusCode, 503);
     });
 
     test('dedup releases its in-flight entry', () async {
-      final adapter = MockAdapter()
-        ..on('GET', '/a', statusCode: 200, body: {'ok': true});
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: adapter,
-          dedup: DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-          attemptInterceptors: [_Rebuilder()],
-        ),
+      var calls = 0;
+      final chain = InterceptorChain([
+        DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+        _Rebuilder(),
+      ]);
+      Future<AdapterResponse> send() => chain.run(
+        request: _req(),
+        transport: (_) async {
+          calls++;
+          return _ok();
+        },
       );
 
-      await client.get<dynamic>('/a');
+      await send();
       // A leaked entry would make this wait out the whole waitTimeout.
-      final second = await client
-          .get<dynamic>('/a')
-          .timeout(const Duration(seconds: 1));
+      final second = await send().timeout(const Duration(seconds: 1));
 
-      expect(second.isSuccess, isTrue);
-      expect(adapter.received, hasLength(2));
+      expect(second.statusCode, 200);
+      expect(calls, 2);
     });
   });
 }

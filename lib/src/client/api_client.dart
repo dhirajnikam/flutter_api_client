@@ -40,28 +40,32 @@ class ApiClient {
         ..._autoAuthInterceptor(config),
         ...config.interceptors,
       ]),
-      _attemptChain = InterceptorChain([
+      _slotChain = InterceptorChain([
         ?config.dedup,
         ?config.cache,
         ?config.offlineQueue,
         ?config.circuitBreaker,
         ?config.retry,
-        ...config.attemptInterceptors,
-      ]);
+      ]),
+      _attemptChain = InterceptorChain(config.attemptInterceptors);
 
   final ApiClientConfig _config;
   final HttpAdapter _adapter;
   final ErrorMessageExtractor _errorMessageExtractor;
 
-  /// Auth and the once-per-call [ApiClientConfig.interceptors]. Its transport
-  /// is [_attemptChain], so a retry (which restarts the chain it is in) does
-  /// not run these again.
+  // Three chains, each the next one's transport, so the order is fixed and
+  // each part sees what it should:
+  //
+  // * [_chain]: auth and the once-per-call `interceptors`. A retry restarts
+  //   only the chain it is in, so these run once per call.
+  // * [_slotChain]: the slots, as one flat chain. A retry passes through the
+  //   slots again on the way out (an open breaker can cut it short); on the
+  //   way back the slots outside retry see only the final outcome.
+  // * [_attemptChain]: `attemptInterceptors`, on a copy of each attempt's
+  //   request, so headers they add (a signature, say) never reach the cache
+  //   or dedup key or a queued offline write.
   final InterceptorChain _chain;
-
-  /// The slots in their fixed order, then the per-attempt interceptors. A
-  /// retry restarts this chain: the bundled interceptors keep their 1.x
-  /// behaviour (the breaker can still cut a retry short), and the slots
-  /// outside retry see only the final outcome on the way back.
+  final InterceptorChain _slotChain;
   final InterceptorChain _attemptChain;
 
   late final _decoder = ResponseDecoder(
@@ -297,7 +301,11 @@ class ApiClient {
         isMultipart: isMultipart,
         extra: _seed(options),
       ),
-      transport: (req) => _attemptChain.run(request: req, transport: transport),
+      transport: (req) => _slotChain.run(
+        request: req,
+        transport: (attempt) =>
+            _attemptChain.run(request: attempt.copy(), transport: transport),
+      ),
     );
   }
 

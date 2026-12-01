@@ -190,6 +190,67 @@ void main() {
     },
   );
 
+  test('a header added by an attemptInterceptors entry is not in the cache '
+      'key', () async {
+    var hits = 0;
+    final mock = MockAdapter()
+      ..onRequest('GET', '/me', (_) async => _ok('{"n":${++hits}}'));
+    final client = ApiClient(
+      ApiClientConfig.test(
+        baseUrl: 'https://api.example.com',
+        adapter: mock,
+        cache: CacheInterceptor(
+          store: MemoryCacheStore(),
+          defaultPolicy: CachePolicy.cacheFirst(),
+        ),
+        attemptInterceptors: [
+          _Rec('sign', [], header: () => MapEntry('X-Sig', '${hits + 1}')),
+        ],
+      ),
+    );
+
+    await client.get<dynamic>('/me');
+    final second = await client.get<dynamic>('/me');
+
+    expect(hits, 1, reason: 'a per-attempt signature must not defeat caching');
+    expect((second as Success).fromCache, isTrue);
+  });
+
+  test(
+    'a header added by an attemptInterceptors entry is not queued',
+    () async {
+      final store = InMemoryOfflineQueueStore();
+      final mock = MockAdapter()
+        ..onRequest(
+          'POST',
+          '/todos',
+          (_) async => throw const NetworkError('x'),
+        );
+      final client = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => false,
+          ),
+          attemptInterceptors: [
+            _Rec('sign', [], header: () => const MapEntry('X-Sig', 'old')),
+          ],
+        ),
+      );
+
+      await client.post<dynamic>('/todos', {'t': 1});
+
+      final queued = (await store.peekAll()).single;
+      expect(
+        queued.headers.keys,
+        isNot(contains('X-Sig')),
+        reason: 'a replay is signed afresh by the attempt interceptors',
+      );
+    },
+  );
+
   group('a bundled interceptor in a list is an ArgumentError', () {
     final bundled = <String, Interceptor Function()>{
       'dedup': DedupInterceptor.new,
