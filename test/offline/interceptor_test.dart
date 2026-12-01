@@ -32,9 +32,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            OfflineQueueInterceptor(store: store, isOnline: () async => false),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => false,
+          ),
         ),
       );
 
@@ -56,9 +57,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            OfflineQueueInterceptor(store: store, isOnline: () async => false),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => false,
+          ),
         ),
       );
 
@@ -80,12 +82,10 @@ void main() {
             baseUrl: 'https://api.example.com',
             adapter: mock,
             tokenStorage: MemoryTokenStorage(accessToken: 'jwt-123'),
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: store,
-                isOnline: () async => false,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: store,
+              isOnline: () async => false,
+            ),
           ),
         );
 
@@ -117,9 +117,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            OfflineQueueInterceptor(store: store, isOnline: () async => false),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => false,
+          ),
         ),
       );
       await client.post<dynamic>(
@@ -152,9 +153,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            OfflineQueueInterceptor(store: store, isOnline: () async => false),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => false,
+          ),
         ),
       );
 
@@ -173,9 +175,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            OfflineQueueInterceptor(store: store, isOnline: () async => true),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => true,
+          ),
         ),
       );
 
@@ -194,9 +197,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            OfflineQueueInterceptor(store: store, isOnline: () async => false),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => false,
+          ),
         ),
       );
 
@@ -218,12 +222,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: store,
-                isOnline: () async => false,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: store,
+              isOnline: () async => false,
+            ),
           ),
         );
 
@@ -256,12 +258,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: store,
-                isOnline: () async => false,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: store,
+              isOnline: () async => false,
+            ),
           ),
         );
 
@@ -295,12 +295,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: store,
-                isOnline: () async => false,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: store,
+              isOnline: () async => false,
+            ),
           ),
         );
 
@@ -325,12 +323,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            OfflineQueueInterceptor(
-              store: _AlwaysThrowStore(),
-              isOnline: () async => false,
-            ),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: _AlwaysThrowStore(),
+            isOnline: () async => false,
+          ),
         ),
       );
 
@@ -356,13 +352,11 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            OfflineQueueInterceptor(
-              store: store,
-              isOnline: () async => false,
-              onQueued: (q) => seen = q,
-            ),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => false,
+            onQueued: (q) => seen = q,
+          ),
         ),
       );
 
@@ -387,13 +381,11 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: store,
-                isOnline: () async => false,
-                onQueued: (_) => throw StateError('listener bug'),
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: store,
+              isOnline: () async => false,
+              onQueued: (_) => throw StateError('listener bug'),
+            ),
           ),
         );
 
@@ -415,9 +407,10 @@ void main() {
         adapter: mock,
         tokenStorage: MemoryTokenStorage(accessToken: 'secret-token'),
         authHeaderName: 'X-Session',
-        interceptors: [
-          OfflineQueueInterceptor(store: store, isOnline: () async => online),
-        ],
+        offlineQueue: OfflineQueueInterceptor(
+          store: store,
+          isOnline: () async => online,
+        ),
       ),
     );
 
@@ -459,10 +452,11 @@ void main() {
           adapter: mock,
           tokenStorage: MemoryTokenStorage(accessToken: 'stored-token'),
           authHeaderName: 'X-Session',
-          interceptors: [
-            PrettyLogger(printer: lines.add, useColors: false),
-            OfflineQueueInterceptor(store: store, isOnline: () async => false),
-          ],
+          interceptors: [PrettyLogger(printer: lines.add, useColors: false)],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            isOnline: () async => false,
+          ),
         ),
       );
 

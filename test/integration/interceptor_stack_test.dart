@@ -84,23 +84,21 @@ void main() {
             baseUrl: 'https://api.example.com',
             adapter: mock,
             tokenStorage: MemoryTokenStorage(accessToken: 't'),
-            interceptors: [
-              RetryInterceptor(
-                policy: RetryPolicy(
-                  baseDelay: const Duration(milliseconds: 1),
-                  useJitter: false,
-                ),
+            retry: RetryInterceptor(
+              policy: RetryPolicy(
+                baseDelay: const Duration(milliseconds: 1),
+                useJitter: false,
               ),
-              CacheInterceptor(
-                store: MemoryCacheStore(),
-                // cacheFirst: a fresh cached entry is served without touching the
-                // network. (networkFirst would always hit the wire and only fall
-                // back to cache on error — a different, also-correct contract.)
-                defaultPolicy: CachePolicy.cacheFirst(),
-              ),
-              DedupInterceptor(),
-              PrettyLogger(printer: (_) {}),
-            ],
+            ),
+            cache: CacheInterceptor(
+              store: MemoryCacheStore(),
+              // cacheFirst: a fresh cached entry is served without touching the
+              // network. (networkFirst would always hit the wire and only fall
+              // back to cache on error — a different, also-correct contract.)
+              defaultPolicy: CachePolicy.cacheFirst(),
+            ),
+            dedup: DedupInterceptor(),
+            attemptInterceptors: [PrettyLogger(printer: (_) {})],
           ),
         );
 
@@ -145,16 +143,14 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              CacheInterceptor(
-                store: MemoryCacheStore(),
-                defaultPolicy: const CachePolicy(
-                  mode: CacheMode.networkFirst,
-                  ttl: Duration.zero, // force revalidation on the 2nd call
-                  // useEtag defaults to true — revalidation uses If-None-Match.
-                ),
+            cache: CacheInterceptor(
+              store: MemoryCacheStore(),
+              defaultPolicy: const CachePolicy(
+                mode: CacheMode.networkFirst,
+                ttl: Duration.zero, // force revalidation on the 2nd call
+                // useEtag defaults to true — revalidation uses If-None-Match.
               ),
-            ],
+            ),
           ),
         );
 
@@ -195,12 +191,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: store,
-                isOnline: () async => online,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: store,
+              isOnline: () async => online,
+            ),
           ),
         );
 
@@ -293,19 +287,17 @@ void main() {
             return true;
           },
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: MemoryCacheStore(),
-              // Default ttl is 5 minutes — ample for a same-test second read.
-              defaultPolicy: CachePolicy.cacheFirst(),
+          cache: CacheInterceptor(
+            store: MemoryCacheStore(),
+            // Default ttl is 5 minutes — ample for a same-test second read.
+            defaultPolicy: CachePolicy.cacheFirst(),
+          ),
+          dedup: DedupInterceptor(),
+          retry: RetryInterceptor(
+            policy: RetryPolicy.exponential(
+              baseDelay: const Duration(milliseconds: 1),
             ),
-            DedupInterceptor(),
-            RetryInterceptor(
-              policy: RetryPolicy.exponential(
-                baseDelay: const Duration(milliseconds: 1),
-              ),
-            ),
-          ],
+          ),
         ),
       );
 
@@ -325,28 +317,14 @@ void main() {
       expect(networkHits, 2, reason: 'cache hit must not touch the network');
     });
 
-    // The composition order of Dedup vs Retry changes coalescing efficiency
-    // but never correctness:
-    //
-    //   reversed-onResponse order is the REVERSE of the interceptor list.
-    //
-    //   [Dedup, Retry]  (Dedup outermost): onResponse fires Retry FIRST. On a
-    //     retryable 503 Retry restarts the chain BEFORE Dedup.onResponse runs,
-    //     so the leader's completer is still pending. The follower keeps
-    //     waiting and rides the leader's eventual 200. => 1 leader, 1 retry,
-    //     followers coalesced. Network hits = 2. This is the recommended order.
-    //
-    //   [Retry, Dedup]  (Retry outermost): onResponse fires Dedup FIRST. Dedup
-    //     completes the leader's completer with the *pre-retry* 503 and releases
-    //     the follower. Retry then restarts the leader (hit #2 -> 200). But the
-    //     already-released follower, seeing a retryable 503 on its OWN way up,
-    //     restarts independently (hit #3 -> 200). Correct result for everyone,
-    //     but coalescing is defeated for the retried attempt.
-    //
-    // Both orderings: every caller gets a correct 200, no deadlock, no hang.
-    test('Dedup outermost coalesces a retried 503 (2 hits); Retry outermost is '
-        'still correct', () async {
-      Future<int> hitsFor(List<Interceptor> chain) async {
+    // The order is fixed with Dedup outside Retry. On a retryable 503 Retry
+    // restarts its attempt before Dedup.onResponse runs, so the leader's
+    // completer is still pending: the follower keeps waiting and rides the
+    // leader's eventual 200. (In 1.x the list could put Retry outside Dedup,
+    // where the follower was released with the 503 and retried on its own.)
+    test(
+      'Dedup spans the retry: a retried 503 is coalesced (2 hits)',
+      () async {
         var hits = 0;
         final mock = MockAdapter();
         mock.onRequest('GET', RegExp(r'/o$'), (_) async {
@@ -368,7 +346,12 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: chain,
+            retry: RetryInterceptor(
+              policy: RetryPolicy.exponential(
+                baseDelay: const Duration(milliseconds: 1),
+              ),
+            ),
+            dedup: DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
           ),
         );
         final results =
@@ -379,31 +362,12 @@ void main() {
               const Duration(seconds: 4),
               onTimeout: () => throw StateError('ordering deadlocked'),
             );
-        // Correctness invariant holds for BOTH orderings: everyone gets 200.
         for (final r in results) {
           expect(r.statusCode, 200, reason: 'every caller must see success');
         }
-        return hits;
-      }
-
-      RetryInterceptor retry() => RetryInterceptor(
-        policy: RetryPolicy.exponential(
-          baseDelay: const Duration(milliseconds: 1),
-        ),
-      );
-      DedupInterceptor dedup() =>
-          DedupInterceptor(waitTimeout: const Duration(seconds: 5));
-
-      // Recommended order — dedup spans the retry, so followers coalesce.
-      expect(
-        await hitsFor([dedup(), retry()]),
-        2,
-        reason: 'Dedup outermost: leader retries, follower coalesces',
-      );
-      // Inverted order — still correct (asserted inside hitsFor). Whether the
-      // retry is coalesced here is an efficiency detail, not a contract.
-      expect(await hitsFor([retry(), dedup()]), inInclusiveRange(2, 3));
-    });
+        expect(hits, 2, reason: 'leader retries, follower coalesces');
+      },
+    );
 
     test(
       'offline + retry compose: a mutating POST that fails the network while '
@@ -419,19 +383,17 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              // Retry must NOT retry a POST (not a safe method), so offline gets
-              // exactly one shot at enqueuing. Ordering: retry above offline.
-              RetryInterceptor(
-                policy: RetryPolicy.exponential(
-                  baseDelay: const Duration(milliseconds: 1),
-                ),
+            // Retry must NOT retry a POST (not a safe method), so offline gets
+            // exactly one shot at enqueuing.
+            retry: RetryInterceptor(
+              policy: RetryPolicy.exponential(
+                baseDelay: const Duration(milliseconds: 1),
               ),
-              OfflineQueueInterceptor(
-                store: store,
-                isOnline: () async => false,
-              ),
-            ],
+            ),
+            offlineQueue: OfflineQueueInterceptor(
+              store: store,
+              isOnline: () async => false,
+            ),
           ),
         );
 

@@ -417,12 +417,11 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: adapter,
-          interceptors: [
-            _Rebuilder(),
-            RetryInterceptor(
-              policy: RetryPolicy(maxAttempts: 2, baseDelay: Duration.zero),
-            ),
-          ],
+          retry: RetryInterceptor(
+            policy: RetryPolicy(maxAttempts: 2, baseDelay: Duration.zero),
+          ),
+          // Per attempt, so it rebuilds every request retry sends.
+          attemptInterceptors: [_Rebuilder()],
         ),
       );
 
@@ -439,10 +438,8 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: adapter,
-          interceptors: [
-            DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-            _Rebuilder(),
-          ],
+          dedup: DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+          attemptInterceptors: [_Rebuilder()],
         ),
       );
 

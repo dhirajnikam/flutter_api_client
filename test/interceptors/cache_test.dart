@@ -119,12 +119,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: MemoryCacheStore(),
-              defaultPolicy: CachePolicy.networkFirst(),
-            ),
-          ],
+          cache: CacheInterceptor(
+            store: MemoryCacheStore(),
+            defaultPolicy: CachePolicy.networkFirst(),
+          ),
         ),
       );
 
@@ -153,12 +151,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: MemoryCacheStore(),
-              defaultPolicy: CachePolicy.networkFirst(),
-            ),
-          ],
+          cache: CacheInterceptor(
+            store: MemoryCacheStore(),
+            defaultPolicy: CachePolicy.networkFirst(),
+          ),
         ),
       );
 
@@ -181,12 +177,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: MemoryCacheStore(),
-              defaultPolicy: CachePolicy.cacheOnly(),
-            ),
-          ],
+          cache: CacheInterceptor(
+            store: MemoryCacheStore(),
+            defaultPolicy: CachePolicy.cacheOnly(),
+          ),
         ),
       );
 
@@ -203,12 +197,10 @@ void main() {
             baseUrl: 'https://api.example.com',
             adapter: MockAdapter(),
             isSuccessStatus: (_) => true,
-            interceptors: [
-              CacheInterceptor(
-                store: MemoryCacheStore(),
-                defaultPolicy: CachePolicy.cacheOnly(),
-              ),
-            ],
+            cache: CacheInterceptor(
+              store: MemoryCacheStore(),
+              defaultPolicy: CachePolicy.cacheOnly(),
+            ),
           ),
         );
         final res = await client.get<dynamic>('missing');
@@ -235,12 +227,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: store,
-              defaultPolicy: CachePolicy.cacheFirst(),
-            ),
-          ],
+          cache: CacheInterceptor(
+            store: store,
+            defaultPolicy: CachePolicy.cacheFirst(),
+          ),
         ),
       );
       await populateClient.get<dynamic>('item');
@@ -250,12 +240,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: store,
-              defaultPolicy: CachePolicy.cacheOnly(),
-            ),
-          ],
+          cache: CacheInterceptor(
+            store: store,
+            defaultPolicy: CachePolicy.cacheOnly(),
+          ),
         ),
       );
 
@@ -284,12 +272,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              CacheInterceptor(
-                store: store,
-                defaultPolicy: CachePolicy.cacheFirst(),
-              ),
-            ],
+            cache: CacheInterceptor(
+              store: store,
+              defaultPolicy: CachePolicy.cacheFirst(),
+            ),
           ),
         );
 
@@ -306,12 +292,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              CacheInterceptor(
-                store: store,
-                defaultPolicy: CachePolicy.cacheOnly(),
-              ),
-            ],
+            cache: CacheInterceptor(
+              store: store,
+              defaultPolicy: CachePolicy.cacheOnly(),
+            ),
           ),
         );
 
@@ -345,14 +329,12 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: MemoryCacheStore(),
-              defaultPolicy: CachePolicy.staleWhileRevalidate(
-                const Duration(minutes: 5),
-              ),
+          cache: CacheInterceptor(
+            store: MemoryCacheStore(),
+            defaultPolicy: CachePolicy.staleWhileRevalidate(
+              const Duration(minutes: 5),
             ),
-          ],
+          ),
         ),
       );
 
@@ -394,12 +376,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              CacheInterceptor(
-                store: MemoryCacheStore(),
-                defaultPolicy: CachePolicy.networkFirst(),
-              ),
-            ],
+            cache: CacheInterceptor(
+              store: MemoryCacheStore(),
+              defaultPolicy: CachePolicy.networkFirst(),
+            ),
           ),
         );
 
@@ -509,12 +489,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: store,
-              defaultPolicy: CachePolicy.cacheFirst(),
-            ),
-          ],
+          cache: CacheInterceptor(
+            store: store,
+            defaultPolicy: CachePolicy.cacheFirst(),
+          ),
         ),
       );
 
@@ -563,12 +541,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              CacheInterceptor(
-                store: store,
-                defaultPolicy: CachePolicy.cacheFirst(ttl: Duration.zero),
-              ),
-            ],
+            cache: CacheInterceptor(
+              store: store,
+              defaultPolicy: CachePolicy.cacheFirst(ttl: Duration.zero),
+            ),
           ),
         );
 
@@ -623,12 +599,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              CacheInterceptor(
-                store: store,
-                defaultPolicy: CachePolicy.cacheFirst(ttl: Duration.zero),
-              ),
-            ],
+            cache: CacheInterceptor(
+              store: store,
+              defaultPolicy: CachePolicy.cacheFirst(ttl: Duration.zero),
+            ),
           ),
         );
 
@@ -656,15 +630,13 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              RetryInterceptor(
-                policy: RetryPolicy(
-                  baseDelay: const Duration(seconds: 10),
-                  useJitter: false,
-                ),
+            retry: RetryInterceptor(
+              policy: RetryPolicy(
+                baseDelay: const Duration(seconds: 10),
+                useJitter: false,
               ),
-              CacheInterceptor(store: _CountingCacheStore()),
-            ],
+            ),
+            cache: CacheInterceptor(store: _CountingCacheStore()),
           ),
         );
 
@@ -703,14 +675,12 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: MemoryCacheStore(),
-              defaultPolicy: CachePolicy.cacheFirst(
-                ttl: const Duration(seconds: 60),
-              ),
+          cache: CacheInterceptor(
+            store: MemoryCacheStore(),
+            defaultPolicy: CachePolicy.cacheFirst(
+              ttl: const Duration(seconds: 60),
             ),
-          ],
+          ),
         ),
       );
       final r1 = await client.get<dynamic>('data');
@@ -742,12 +712,10 @@ void main() {
         adapter: mock,
         tokenStorage: storage,
         authHeaderName: 'X-Session',
-        interceptors: [
-          CacheInterceptor(
-            store: store,
-            defaultPolicy: CachePolicy.cacheFirst(),
-          ),
-        ],
+        cache: CacheInterceptor(
+          store: store,
+          defaultPolicy: CachePolicy.cacheFirst(),
+        ),
       ),
     );
 
@@ -780,15 +748,13 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            RetryInterceptor(
-              policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false),
-            ),
-            CacheInterceptor(
-              store: store,
-              defaultPolicy: CachePolicy.cacheFirst(),
-            ),
-          ],
+          retry: RetryInterceptor(
+            policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false),
+          ),
+          cache: CacheInterceptor(
+            store: store,
+            defaultPolicy: CachePolicy.cacheFirst(),
+          ),
         ),
       );
 

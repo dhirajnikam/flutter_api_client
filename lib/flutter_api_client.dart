@@ -48,11 +48,9 @@
 /// final client = ApiClient(
 ///   ApiClientConfig(
 ///     baseUrl: 'https://api.example.com',
-///     interceptors: [
-///       RetryInterceptor(policy: RetryPolicy()),
-///       CacheInterceptor(store: MemoryCacheStore()),
-///       PrettyLogger(),
-///     ],
+///     retry: RetryInterceptor(policy: RetryPolicy()),
+///     cache: CacheInterceptor(store: MemoryCacheStore()),
+///     attemptInterceptors: [PrettyLogger()],
 ///   ),
 /// );
 ///

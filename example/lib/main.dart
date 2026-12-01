@@ -19,20 +19,18 @@ import 'offline_sync.dart';
 final _dummyClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://dummyjson.com',
-    interceptors: [
-      PrettyLogger(useColors: false),
-      RetryInterceptor(
-        policy: RetryPolicy.exponential(
-          baseDelay: const Duration(milliseconds: 300),
-        ),
+    attemptInterceptors: [PrettyLogger(useColors: false)],
+    retry: RetryInterceptor(
+      policy: RetryPolicy.exponential(
+        baseDelay: const Duration(milliseconds: 300),
       ),
-      CacheInterceptor(
-        store: MemoryCacheStore(),
-        defaultPolicy: CachePolicy.staleWhileRevalidate(
-          const Duration(minutes: 2),
-        ),
+    ),
+    cache: CacheInterceptor(
+      store: MemoryCacheStore(),
+      defaultPolicy: CachePolicy.staleWhileRevalidate(
+        const Duration(minutes: 2),
       ),
-    ],
+    ),
   ),
 );
 
@@ -40,14 +38,12 @@ final _dummyClient = ApiClient(
 final _jsonPlaceholderClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://jsonplaceholder.typicode.com',
-    interceptors: [
-      PrettyLogger(useColors: false),
-      DedupInterceptor(),
-      CacheInterceptor(
-        store: MemoryCacheStore(),
-        defaultPolicy: CachePolicy.cacheFirst(),
-      ),
-    ],
+    attemptInterceptors: [PrettyLogger(useColors: false)],
+    dedup: DedupInterceptor(),
+    cache: CacheInterceptor(
+      store: MemoryCacheStore(),
+      defaultPolicy: CachePolicy.cacheFirst(),
+    ),
   ),
 );
 
@@ -55,14 +51,12 @@ final _jsonPlaceholderClient = ApiClient(
 final _dogClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://dog.ceo',
-    interceptors: [
-      PrettyLogger(useColors: false),
-      DedupInterceptor(),
-      CacheInterceptor(
-        store: MemoryCacheStore(),
-        defaultPolicy: CachePolicy.networkFirst(),
-      ),
-    ],
+    attemptInterceptors: [PrettyLogger(useColors: false)],
+    dedup: DedupInterceptor(),
+    cache: CacheInterceptor(
+      store: MemoryCacheStore(),
+      defaultPolicy: CachePolicy.networkFirst(),
+    ),
   ),
 );
 
@@ -70,10 +64,8 @@ final _dogClient = ApiClient(
 final _triviaClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://opentdb.com',
-    interceptors: [
-      PrettyLogger(useColors: false),
-      RetryInterceptor(policy: RetryPolicy.exponential(maxAttempts: 2)),
-    ],
+    attemptInterceptors: [PrettyLogger(useColors: false)],
+    retry: RetryInterceptor(policy: RetryPolicy.exponential(maxAttempts: 2)),
   ),
 );
 

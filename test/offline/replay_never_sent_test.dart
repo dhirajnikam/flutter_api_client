@@ -63,10 +63,15 @@ QueuedRequest _post() => QueuedRequest(
 class _GatedAdapter implements HttpAdapter {
   int sends = 0;
   Completer<void>? gate;
+
+  /// Runs on every send before it fails, e.g. to open a breaker the way a
+  /// concurrent call failing would.
+  Future<void> Function()? onSend;
   @override
   Future<AdapterResponse> send(AdapterRequest request) async {
     sends++;
     if (gate != null) await gate!.future;
+    await onSend?.call();
     throw const NetworkError('down');
   }
 
@@ -88,11 +93,16 @@ QueuedRequest _queued(
   replaySafety: s,
 );
 
-ApiClient _gatedClient(_GatedAdapter a, List<Interceptor> i) => ApiClient(
+ApiClient _gatedClient(
+  _GatedAdapter a, {
+  CircuitBreakerInterceptor? breaker,
+  RetryInterceptor? retry,
+}) => ApiClient(
   ApiClientConfig(
     baseUrl: 'https://api.example.com',
     adapter: a,
-    interceptors: i,
+    circuitBreaker: breaker,
+    retry: retry,
   ),
 );
 
@@ -125,6 +135,22 @@ class _DrainStore implements OfflineQueueStore {
   Future<int> get length async => items.length;
 }
 
+/// Opens [breaker]'s api.example.com circuit, as another call failing there
+/// would. The retry order is fixed (breaker outside retry), so this is how a
+/// retry attempt meets an open breaker.
+Future<void> _tripFromElsewhere(CircuitBreakerInterceptor breaker) =>
+    breaker.onError(
+      InterceptedRequest(
+        method: 'GET',
+        endpoint: 'other',
+        headers: {},
+        options: const RequestOptions(
+          baseUrlOverride: 'https://api.example.com',
+        ),
+      ),
+      const NetworkError('down'),
+    );
+
 RetryInterceptor _retryPost() => RetryInterceptor(
   policy: RetryPolicy(
     baseDelay: Duration.zero,
@@ -150,11 +176,16 @@ class _ScriptAdapter implements HttpAdapter {
   void close() {}
 }
 
-ApiClient _scriptClient(_ScriptAdapter a, List<Interceptor> i) => ApiClient(
+ApiClient _scriptClient(
+  _ScriptAdapter a, {
+  CircuitBreakerInterceptor? breaker,
+  RetryInterceptor? retry,
+}) => ApiClient(
   ApiClientConfig(
     baseUrl: 'https://x.example.com',
     adapter: a,
-    interceptors: i,
+    circuitBreaker: breaker,
+    retry: retry,
   ),
 );
 
@@ -165,7 +196,7 @@ void main() {
       ApiClientConfig(
         baseUrl: 'https://api.example.com',
         adapter: adapter,
-        interceptors: [CircuitBreakerInterceptor(failureThreshold: 1)],
+        circuitBreaker: CircuitBreakerInterceptor(failureThreshold: 1),
       ),
     );
     final tripped = await client.get<dynamic>('x');
@@ -184,12 +215,10 @@ void main() {
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: adapter,
-          interceptors: [
-            CircuitBreakerInterceptor(
-              failureThreshold: 1,
-              cooldown: const Duration(hours: 1),
-            ),
-          ],
+          circuitBreaker: CircuitBreakerInterceptor(
+            failureThreshold: 1,
+            cooldown: const Duration(hours: 1),
+          ),
         ),
       );
       await client.get<dynamic>('trip'); // opens the circuit
@@ -227,12 +256,10 @@ void main() {
       ApiClientConfig(
         baseUrl: 'https://api.example.com',
         adapter: adapter,
-        interceptors: [
-          CircuitBreakerInterceptor(
-            failureThreshold: 1,
-            cooldown: const Duration(hours: 1),
-          ),
-        ],
+        circuitBreaker: CircuitBreakerInterceptor(
+          failureThreshold: 1,
+          cooldown: const Duration(hours: 1),
+        ),
       ),
     );
     await client.get<dynamic>('trip');
@@ -288,13 +315,11 @@ void main() {
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: adapter,
-          interceptors: [
-            CircuitBreakerInterceptor(
-              failureThreshold: 1,
-              cooldown: const Duration(milliseconds: 200),
-              now: () => _clock,
-            ),
-          ],
+          circuitBreaker: CircuitBreakerInterceptor(
+            failureThreshold: 1,
+            cooldown: const Duration(milliseconds: 200),
+            now: () => _clock,
+          ),
         ),
       );
       await client.get<dynamic>('trip'); // real failure opens the circuit
@@ -335,12 +360,10 @@ void main() {
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: adapter,
-          interceptors: [
-            CircuitBreakerInterceptor(
-              failureThreshold: 1,
-              cooldown: const Duration(hours: 1),
-            ),
-          ],
+          circuitBreaker: CircuitBreakerInterceptor(
+            failureThreshold: 1,
+            cooldown: const Duration(hours: 1),
+          ),
         ),
       );
       await client.get<dynamic>('trip');
@@ -368,48 +391,48 @@ void main() {
 
   // sent describes the last attempt, not the whole call: an earlier attempt may
   // have reached the transport before the breaker started rejecting.
-  for (final retryFirst in [true, false]) {
-    test(
-      'retry then breaker reject stays ambiguous (retryFirst=$retryFirst)',
-      () async {
-        final adapter = _DownAdapter(const NetworkError('reset'));
-        final retry = RetryInterceptor(
-          policy: RetryPolicy(
-            baseDelay: Duration.zero,
-            useJitter: false,
-            safeMethods: {'GET', 'POST'},
-          ),
-        );
-        final breaker = CircuitBreakerInterceptor(
-          failureThreshold: 1,
-          cooldown: const Duration(hours: 1),
-        );
-        final client = ApiClient(
-          ApiClientConfig(
-            baseUrl: 'https://api.example.com',
-            adapter: adapter,
-            interceptors: retryFirst ? [retry, breaker] : [breaker, retry],
-          ),
-        );
-        final queue = InMemoryOfflineQueueStore();
-        await queue.enqueue(_post());
-        final dropped = <QueuedRequest>[];
+  for (final tripDuringRetry in [true, false]) {
+    test('retry then breaker reject stays ambiguous '
+        '(tripDuringRetry=$tripDuringRetry)', () async {
+      final retry = RetryInterceptor(
+        policy: RetryPolicy(
+          baseDelay: Duration.zero,
+          useJitter: false,
+          safeMethods: {'GET', 'POST'},
+        ),
+      );
+      final breaker = CircuitBreakerInterceptor(
+        failureThreshold: 1,
+        cooldown: const Duration(hours: 1),
+      );
+      final adapter = _GatedAdapter();
+      if (tripDuringRetry) adapter.onSend = () => _tripFromElsewhere(breaker);
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          adapter: adapter,
+          circuitBreaker: breaker,
+          retry: retry,
+        ),
+      );
+      final queue = InMemoryOfflineQueueStore();
+      await queue.enqueue(_post());
+      final dropped = <QueuedRequest>[];
 
-        final report = await OfflineQueueReplayer(
-          store: queue,
-          client: client,
-          onDeadLetter: (r, _) => dropped.add(r),
-        ).replay();
+      final report = await OfflineQueueReplayer(
+        store: queue,
+        client: client,
+        onDeadLetter: (r, _) => dropped.add(r),
+      ).replay();
 
-        expect(adapter.sends, greaterThanOrEqualTo(1));
-        expect(
-          report.reEnqueued,
-          0,
-          reason: 'the request already hit the transport; resending duplicates',
-        );
-        expect(dropped, hasLength(1));
-      },
-    );
+      expect(adapter.sends, greaterThanOrEqualTo(1));
+      expect(
+        report.reEnqueued,
+        0,
+        reason: 'the request already hit the transport; resending duplicates',
+      );
+      expect(dropped, hasLength(1));
+    });
   }
 
   // Retry re-wraps a fail-fast rejection as sent:true once an earlier attempt
@@ -461,13 +484,14 @@ void main() {
       'half-open: probe atMostOnce fails mid-send, rest fail fast & kept',
       () async {
         final a = _GatedAdapter();
-        final c = _gatedClient(a, [
-          CircuitBreakerInterceptor(
+        final c = _gatedClient(
+          a,
+          breaker: CircuitBreakerInterceptor(
             failureThreshold: 1,
             cooldown: const Duration(milliseconds: 60),
             now: () => _clock,
           ),
-        ]);
+        );
         await c.get<dynamic>('trip');
         _clock = _clock.add(const Duration(milliseconds: 100));
         final q = InMemoryOfflineQueueStore();
@@ -492,13 +516,14 @@ void main() {
       'half-open with probe in flight: replayed writes rejected and kept',
       () async {
         final a = _GatedAdapter();
-        final c = _gatedClient(a, [
-          CircuitBreakerInterceptor(
+        final c = _gatedClient(
+          a,
+          breaker: CircuitBreakerInterceptor(
             failureThreshold: 1,
             cooldown: const Duration(milliseconds: 60),
             now: () => _clock,
           ),
-        ]);
+        );
         await c.get<dynamic>('trip');
         _clock = _clock.add(const Duration(milliseconds: 100));
         a.gate = Completer<void>();
@@ -520,12 +545,13 @@ void main() {
       () async {
         for (final s in ReplaySafety.values) {
           final a = _GatedAdapter();
-          final c = _gatedClient(a, [
-            CircuitBreakerInterceptor(
+          final c = _gatedClient(
+            a,
+            breaker: CircuitBreakerInterceptor(
               failureThreshold: 1,
               cooldown: const Duration(hours: 1),
             ),
-          ]);
+          );
           final q = InMemoryOfflineQueueStore();
           for (final id in ['q1', 'q2', 'q3']) {
             await q.enqueue(_queued(id, s: s));
@@ -558,12 +584,13 @@ void main() {
       () async {
         for (final peek in [true, false]) {
           final a = _GatedAdapter();
-          final c = _gatedClient(a, [
-            CircuitBreakerInterceptor(
+          final c = _gatedClient(
+            a,
+            breaker: CircuitBreakerInterceptor(
               failureThreshold: 1,
               cooldown: const Duration(hours: 1),
             ),
-          ]);
+          );
           await c.get<dynamic>('trip');
           final OfflineQueueStore q = peek
               ? InMemoryOfflineQueueStore()
@@ -600,12 +627,13 @@ void main() {
     test('a never-sent atMostOnce write that cannot be re-enqueued is '
         'dead-lettered and reported', () async {
       final a = _GatedAdapter();
-      final c = _gatedClient(a, [
-        CircuitBreakerInterceptor(
+      final c = _gatedClient(
+        a,
+        breaker: CircuitBreakerInterceptor(
           failureThreshold: 1,
           cooldown: const Duration(hours: 1),
         ),
-      ]);
+      );
       await c.get<dynamic>('trip');
       final q = _FlakyStore(1); // allow the seed enqueue only
       await q.enqueue(_queued('q1'));
@@ -624,16 +652,14 @@ void main() {
     });
 
     test(
-      '[retry, breaker] order, retryable POST: sent flag stays true',
+      'breaker opened during the retry, retryable POST: sent flag stays true',
       () async {
-        final a = _GatedAdapter();
-        final c = _gatedClient(a, [
-          _retryPost(),
-          CircuitBreakerInterceptor(
-            failureThreshold: 1,
-            cooldown: const Duration(hours: 1),
-          ),
-        ]);
+        final breaker = CircuitBreakerInterceptor(
+          failureThreshold: 1,
+          cooldown: const Duration(hours: 1),
+        );
+        final a = _GatedAdapter()..onSend = () => _tripFromElsewhere(breaker);
+        final c = _gatedClient(a, retry: _retryPost(), breaker: breaker);
         final res = await c.post<dynamic>('todos', const {'t': 1});
         expect(a.sends, 1, reason: 'first attempt really went to transport');
         expect(
@@ -644,30 +670,29 @@ void main() {
       },
     );
 
-    test('documented order [breaker, retry]: sent:true preserved', () async {
+    test('fixed order (breaker outside retry): sent:true preserved', () async {
       final a = _GatedAdapter();
-      final c = _gatedClient(a, [
-        CircuitBreakerInterceptor(
+      final c = _gatedClient(
+        a,
+        breaker: CircuitBreakerInterceptor(
           failureThreshold: 1,
           cooldown: const Duration(hours: 1),
         ),
-        _retryPost(),
-      ]);
+        retry: _retryPost(),
+      );
       final res = await c.post<dynamic>('todos', const {'t': 1});
       expect(a.sends, greaterThanOrEqualTo(1));
       expect((res.error as NetworkError).sent, isTrue);
     });
 
-    test('replayer with [retry, breaker] order: atMostOnce that was sent is '
-        'dead-lettered', () async {
-      final a = _GatedAdapter();
-      final c = _gatedClient(a, [
-        _retryPost(),
-        CircuitBreakerInterceptor(
-          failureThreshold: 1,
-          cooldown: const Duration(hours: 1),
-        ),
-      ]);
+    test('replayer, breaker opened during the retry: atMostOnce that was sent '
+        'is dead-lettered', () async {
+      final breaker = CircuitBreakerInterceptor(
+        failureThreshold: 1,
+        cooldown: const Duration(hours: 1),
+      );
+      final a = _GatedAdapter()..onSend = () => _tripFromElsewhere(breaker);
+      final c = _gatedClient(a, retry: _retryPost(), breaker: breaker);
       final q = InMemoryOfflineQueueStore();
       await q.enqueue(_queued('q1'));
       final r = await OfflineQueueReplayer(store: q, client: c).replay();
@@ -682,7 +707,7 @@ void main() {
     test('default NetworkError is sent:true', () async {
       expect(const NetworkError('x').sent, isTrue);
       final a = _GatedAdapter();
-      final c = _gatedClient(a, []);
+      final c = _gatedClient(a);
       final res = await c.get<dynamic>('x');
       expect((res.error as NetworkError).sent, isTrue);
     });
@@ -693,7 +718,10 @@ void main() {
       'no internal x-fac-* header reaches the adapter across retries',
       () async {
         final a = _ScriptAdapter([const NetworkError('x')]);
-        await _scriptClient(a, [_retryPost()]).post<dynamic>('t', const {});
+        await _scriptClient(
+          a,
+          retry: _retryPost(),
+        ).post<dynamic>('t', const {});
         expect(a.sends, greaterThan(1));
         for (final h in a.seen) {
           expect(
@@ -714,13 +742,14 @@ void main() {
           Map<String, String> headers,
         ) async {
           final a = _ScriptAdapter([const NetworkError('x')]);
-          final c = _scriptClient(a, [
-            CircuitBreakerInterceptor(
+          final c = _scriptClient(
+            a,
+            breaker: CircuitBreakerInterceptor(
               failureThreshold: 1,
               cooldown: const Duration(hours: 1),
             ),
-            _retryPost(),
-          ]);
+            retry: _retryPost(),
+          );
           final res = await c.post<dynamic>(
             't',
             const {},
@@ -746,12 +775,13 @@ void main() {
       'never-sent atLeastOnce does not consume attempts over many passes',
       () async {
         final a = _ScriptAdapter([const NetworkError('x')]);
-        final c = _scriptClient(a, [
-          CircuitBreakerInterceptor(
+        final c = _scriptClient(
+          a,
+          breaker: CircuitBreakerInterceptor(
             failureThreshold: 1,
             cooldown: const Duration(hours: 1),
           ),
-        ]);
+        );
         await c.get<dynamic>('warm'); // trips breaker
         final q = InMemoryOfflineQueueStore();
         await q.enqueue(
@@ -836,12 +866,10 @@ void main() {
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: _DownAdapter(const NetworkError('down')),
-          interceptors: [
-            CircuitBreakerInterceptor(
-              failureThreshold: 1,
-              cooldown: const Duration(hours: 1),
-            ),
-          ],
+          circuitBreaker: CircuitBreakerInterceptor(
+            failureThreshold: 1,
+            cooldown: const Duration(hours: 1),
+          ),
         ),
       );
       final m = OfflineMutations(

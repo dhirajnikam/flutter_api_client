@@ -328,7 +328,7 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://x.test',
             adapter: adapter,
-            interceptors: [CacheInterceptor(store: store)],
+            cache: CacheInterceptor(store: store),
           ),
         );
         // No defaultPolicy: the per-request policy is what activates caching.

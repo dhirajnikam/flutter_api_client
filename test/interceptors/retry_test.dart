@@ -32,15 +32,13 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            RetryInterceptor(
-              policy: RetryPolicy(
-                maxAttempts: 4,
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-              ),
+          retry: RetryInterceptor(
+            policy: RetryPolicy(
+              maxAttempts: 4,
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
             ),
-          ],
+          ),
         ),
       );
 
@@ -66,14 +64,12 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            RetryInterceptor(
-              policy: RetryPolicy(
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-              ),
+          retry: RetryInterceptor(
+            policy: RetryPolicy(
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
             ),
-          ],
+          ),
         ),
       );
 
@@ -94,15 +90,13 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            RetryInterceptor(
-              policy: RetryPolicy(
-                maxAttempts: 2,
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-              ),
+          retry: RetryInterceptor(
+            policy: RetryPolicy(
+              maxAttempts: 2,
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
             ),
-          ],
+          ),
         ),
       );
 
@@ -124,14 +118,12 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            RetryInterceptor(
-              policy: RetryPolicy(
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-              ),
+          retry: RetryInterceptor(
+            policy: RetryPolicy(
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
             ),
-          ],
+          ),
         ),
       );
 
@@ -250,14 +242,12 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              RetryInterceptor(
-                policy: RetryPolicy(
-                  baseDelay: const Duration(seconds: 20),
-                  useJitter: false,
-                ),
+            retry: RetryInterceptor(
+              policy: RetryPolicy(
+                baseDelay: const Duration(seconds: 20),
+                useJitter: false,
               ),
-            ],
+            ),
           ),
         );
 
@@ -350,15 +340,13 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            RetryInterceptor(
-              policy: RetryPolicy(
-                maxAttempts: 4,
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-              ),
+          retry: RetryInterceptor(
+            policy: RetryPolicy(
+              maxAttempts: 4,
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
             ),
-          ],
+          ),
         ),
       );
       final res = await client.get<dynamic>('flaky');
@@ -396,15 +384,13 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            RetryInterceptor(
-              policy: RetryPolicy(
-                maxAttempts: 4,
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-              ),
+          retry: RetryInterceptor(
+            policy: RetryPolicy(
+              maxAttempts: 4,
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
             ),
-          ],
+          ),
         ),
       );
       final res = await client.post<dynamic>('submit', {'id': 1});
@@ -428,15 +414,13 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            RetryInterceptor(
-              policy: RetryPolicy(
-                maxAttempts: 2,
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-              ),
+          retry: RetryInterceptor(
+            policy: RetryPolicy(
+              maxAttempts: 2,
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
             ),
-          ],
+          ),
         ),
       );
       final res = await client.get<dynamic>('dead');

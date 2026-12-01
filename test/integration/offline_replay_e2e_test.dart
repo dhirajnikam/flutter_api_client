@@ -72,15 +72,13 @@ void main() {
           ApiClientConfig(
             baseUrl: 'https://api.example.com',
             adapter: server,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: queue,
-                isOnline: () async => server.online,
-                replaySafetyOf: (req) => req.method.toUpperCase() == 'POST'
-                    ? ReplaySafety.atMostOnce
-                    : ReplaySafety.atLeastOnce,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: queue,
+              isOnline: () async => server.online,
+              replaySafetyOf: (req) => req.method.toUpperCase() == 'POST'
+                  ? ReplaySafety.atMostOnce
+                  : ReplaySafety.atLeastOnce,
+            ),
           ),
         );
 
@@ -120,15 +118,13 @@ void main() {
           ApiClientConfig(
             baseUrl: 'https://api.example.com',
             adapter: server,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: queue,
-                isOnline: () async => server.online,
-                replaySafetyOf: (req) => req.method.toUpperCase() == 'POST'
-                    ? ReplaySafety.atMostOnce
-                    : ReplaySafety.atLeastOnce,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: queue,
+              isOnline: () async => server.online,
+              replaySafetyOf: (req) => req.method.toUpperCase() == 'POST'
+                  ? ReplaySafety.atMostOnce
+                  : ReplaySafety.atLeastOnce,
+            ),
           ),
         );
 
@@ -250,7 +246,7 @@ void main() {
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: server,
-          interceptors: [OfflineQueueInterceptor(store: queue)],
+          offlineQueue: OfflineQueueInterceptor(store: queue),
         ),
       );
 
@@ -276,16 +272,14 @@ void main() {
           ApiClientConfig(
             baseUrl: 'https://api.example.com',
             adapter: server,
-            interceptors: [
-              OfflineQueueInterceptor(store: queue),
-              RetryInterceptor(
-                policy: RetryPolicy(
-                  baseDelay: const Duration(seconds: 1),
-                  useJitter: false,
-                  safeMethods: const {'PUT'},
-                ),
+            offlineQueue: OfflineQueueInterceptor(store: queue),
+            retry: RetryInterceptor(
+              policy: RetryPolicy(
+                baseDelay: const Duration(seconds: 1),
+                useJitter: false,
+                safeMethods: const {'PUT'},
               ),
-            ],
+            ),
           ),
         );
         client.put<dynamic>('todos/1', const {'title': 'x'});
@@ -312,7 +306,7 @@ void main() {
           ApiClientConfig(
             baseUrl: 'https://api.example.com',
             adapter: server,
-            interceptors: [OfflineQueueInterceptor(store: queue)],
+            offlineQueue: OfflineQueueInterceptor(store: queue),
           ),
         );
         await client.put<dynamic>('todos/1', const {'title': 'x'});
@@ -341,7 +335,7 @@ void main() {
           ApiClientConfig(
             baseUrl: 'https://api.example.com',
             adapter: server,
-            interceptors: [OfflineQueueInterceptor(store: queue)],
+            offlineQueue: OfflineQueueInterceptor(store: queue),
           ),
         );
         await queue.enqueue(
@@ -388,14 +382,12 @@ void main() {
             ApiClientConfig(
               baseUrl: 'https://api.example.com',
               adapter: server,
-              interceptors: [
-                OfflineQueueInterceptor(
-                  store: HiveOfflineQueueStore(box),
-                  replaySafetyOf: (req) => req.method.toUpperCase() == 'POST'
-                      ? ReplaySafety.atMostOnce
-                      : ReplaySafety.atLeastOnce,
-                ),
-              ],
+              offlineQueue: OfflineQueueInterceptor(
+                store: HiveOfflineQueueStore(box),
+                replaySafetyOf: (req) => req.method.toUpperCase() == 'POST'
+                    ? ReplaySafety.atMostOnce
+                    : ReplaySafety.atLeastOnce,
+              ),
             ),
           );
 
@@ -455,7 +447,7 @@ void main() {
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: server,
-          interceptors: [cache],
+          cache: cache,
         ),
       );
 
@@ -504,7 +496,7 @@ void main() {
           ApiClientConfig(
             baseUrl: 'https://api.example.com',
             adapter: adapter,
-            interceptors: [cache],
+            cache: cache,
           ),
         );
 
@@ -536,12 +528,10 @@ void main() {
           ApiClientConfig(
             baseUrl: 'https://api.example.com',
             adapter: server,
-            interceptors: [
-              CacheInterceptor(
-                store: MemoryCacheStore(),
-                defaultPolicy: CachePolicy.staleWhileRevalidate(Duration.zero),
-              ),
-            ],
+            cache: CacheInterceptor(
+              store: MemoryCacheStore(),
+              defaultPolicy: CachePolicy.staleWhileRevalidate(Duration.zero),
+            ),
           ),
         );
 

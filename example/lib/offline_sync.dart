@@ -23,14 +23,12 @@ ApiClient buildSyncClient(
   ApiClientConfig(
     baseUrl: 'https://jsonplaceholder.typicode.com',
     adapter: adapter,
-    interceptors: [
-      OfflineQueueInterceptor(
-        store: store,
-        onQueued: onQueued,
-        // An order must reach the server before the items that refer to it.
-        priorityOf: (req) => req.endpoint == 'posts' ? 10 : 0,
-      ),
-    ],
+    offlineQueue: OfflineQueueInterceptor(
+      store: store,
+      onQueued: onQueued,
+      // An order must reach the server before the items that refer to it.
+      priorityOf: (req) => req.endpoint == 'posts' ? 10 : 0,
+    ),
   ),
 );
 

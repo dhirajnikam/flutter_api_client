@@ -2,7 +2,12 @@ import '../auth/token_storage.dart';
 import '../core/query.dart';
 import '../core/serialization.dart';
 import '../http/http_adapter.dart';
+import '../interceptors/cache/cache_interceptor.dart';
+import '../interceptors/circuit_breaker/circuit_breaker_interceptor.dart';
+import '../interceptors/dedup/dedup_interceptor.dart';
 import '../interceptors/interceptor.dart';
+import '../interceptors/offline_queue/offline_queue_interceptor.dart';
+import '../interceptors/retry/retry_interceptor.dart';
 import 'error_message_extractor.dart';
 
 bool _defaultIsSuccessStatus(int statusCode) =>
@@ -22,6 +27,12 @@ class ApiClientConfig {
     this.maxResponseBodyBytes,
     this.errorMessageExtractor,
     this.interceptors = const [],
+    this.attemptInterceptors = const [],
+    this.dedup,
+    this.cache,
+    this.offlineQueue,
+    this.circuitBreaker,
+    this.retry,
     this.adapter,
     this.defaultHeaders,
     this.defaultAccept = _json,
@@ -33,7 +44,32 @@ class ApiClientConfig {
     this.charset = const Utf8Charset(),
     this.queryEncoder = const QueryEncoder(),
     bool Function(int statusCode)? isSuccessStatus,
-  }) : isSuccessStatus = isSuccessStatus ?? _defaultIsSuccessStatus;
+  }) : isSuccessStatus = isSuccessStatus ?? _defaultIsSuccessStatus {
+    _rejectBundled(interceptors, 'interceptors');
+    _rejectBundled(attemptInterceptors, 'attemptInterceptors');
+  }
+
+  /// The bundled interceptors have a slot each, which fixes their place in
+  /// the chain. Listing one would put it somewhere else, so it is an error.
+  static void _rejectBundled(List<Interceptor> list, String name) {
+    for (final i in list) {
+      final slot = switch (i) {
+        DedupInterceptor() => 'dedup',
+        CacheInterceptor() => 'cache',
+        OfflineQueueInterceptor() => 'offlineQueue',
+        CircuitBreakerInterceptor() => 'circuitBreaker',
+        RetryInterceptor() => 'retry',
+        _ => null,
+      };
+      if (slot != null) {
+        throw ArgumentError.value(
+          i,
+          name,
+          '${i.runtimeType} goes in the `$slot:` slot, not in `$name:`',
+        );
+      }
+    }
+  }
 
   static const _json = 'application/json';
   static const _language = 'en';
@@ -72,8 +108,51 @@ class ApiClientConfig {
   /// failures. Defaults to [DefaultErrorMessageExtractor] with [charset].
   final ErrorMessageExtractor? errorMessageExtractor;
 
-  /// Interceptors run in order, after the auto-configured auth interceptor.
+  /// Custom interceptors that run once per call, in list order, after the
+  /// auto-configured auth interceptor and before [dedup] and [cache].
+  ///
+  /// Headers they add are part of the request the cache and dedup key on, so
+  /// put tenant or locale headers here. They run again only when the whole
+  /// call restarts (an auth refresh after a 401), not on a [retry] attempt.
+  ///
+  /// The chain, outermost first: auth → [interceptors] → [dedup] → [cache] →
+  /// [offlineQueue] → [circuitBreaker] → [retry] → [attemptInterceptors] →
+  /// transport.
+  ///
+  /// The five bundled interceptors (and their subclasses) are rejected with
+  /// an [ArgumentError]: use their slots.
   final List<Interceptor> interceptors;
+
+  /// Custom interceptors that run on every attempt, in list order, inside
+  /// [retry] and next to the transport. Use them for the loggers
+  /// (`PrettyLogger`, `CurlLogger`) and for request signing.
+  ///
+  /// Headers they add are not part of the cache or dedup key, and are not
+  /// stored with a queued offline write. Bundled interceptors are rejected as
+  /// for [interceptors].
+  final List<Interceptor> attemptInterceptors;
+
+  /// Collapses identical in-flight requests. Outside [cache], so followers
+  /// share the leader's whole call, retries included.
+  final DedupInterceptor? dedup;
+
+  /// Response cache. Outside [offlineQueue] and [retry]: a hit skips the
+  /// network, and a stale-on-error fallback runs only after retries are spent.
+  final CacheInterceptor? cache;
+
+  /// Queues writes that fail offline. Outside [circuitBreaker] and [retry], so
+  /// only a call's final failure is queued, once.
+  final OfflineQueueInterceptor? offlineQueue;
+
+  /// Fails fast while a host is down. Outside [retry], so a call that fails
+  /// after its retries counts as one failure.
+  final CircuitBreakerInterceptor? circuitBreaker;
+
+  /// Retries failed attempts. A retry passes through the slots again on the
+  /// way out (so an open [circuitBreaker] can cut it short), but the slots
+  /// see only the final outcome on the way back, and [interceptors] see the
+  /// call once.
+  final RetryInterceptor? retry;
 
   /// Transport. Defaults to [DefaultHttpAdapter] when omitted.
   final HttpAdapter? adapter;
@@ -132,6 +211,12 @@ class ApiClientConfig {
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
+    List<Interceptor> attemptInterceptors = const [],
+    DedupInterceptor? dedup,
+    CacheInterceptor? cache,
+    OfflineQueueInterceptor? offlineQueue,
+    CircuitBreakerInterceptor? circuitBreaker,
+    RetryInterceptor? retry,
     Map<String, String>? defaultHeaders,
     String defaultAccept = _json,
     String defaultAcceptLanguage = _language,
@@ -152,6 +237,12 @@ class ApiClientConfig {
     maxRequestBodyBytes: maxRequestBodyBytes,
     maxResponseBodyBytes: maxResponseBodyBytes,
     interceptors: interceptors,
+    attemptInterceptors: attemptInterceptors,
+    dedup: dedup,
+    cache: cache,
+    offlineQueue: offlineQueue,
+    circuitBreaker: circuitBreaker,
+    retry: retry,
     defaultHeaders: defaultHeaders,
     defaultAccept: defaultAccept,
     defaultAcceptLanguage: defaultAcceptLanguage,
@@ -177,6 +268,12 @@ class ApiClientConfig {
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
+    List<Interceptor> attemptInterceptors = const [],
+    DedupInterceptor? dedup,
+    CacheInterceptor? cache,
+    OfflineQueueInterceptor? offlineQueue,
+    CircuitBreakerInterceptor? circuitBreaker,
+    RetryInterceptor? retry,
     Map<String, String>? defaultHeaders,
     String defaultAccept = _json,
     String defaultAcceptLanguage = _language,
@@ -197,6 +294,12 @@ class ApiClientConfig {
     maxRequestBodyBytes: maxRequestBodyBytes,
     maxResponseBodyBytes: maxResponseBodyBytes,
     interceptors: interceptors,
+    attemptInterceptors: attemptInterceptors,
+    dedup: dedup,
+    cache: cache,
+    offlineQueue: offlineQueue,
+    circuitBreaker: circuitBreaker,
+    retry: retry,
     defaultHeaders: defaultHeaders,
     defaultAccept: defaultAccept,
     defaultAcceptLanguage: defaultAcceptLanguage,
@@ -219,6 +322,12 @@ class ApiClientConfig {
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
+    List<Interceptor> attemptInterceptors = const [],
+    DedupInterceptor? dedup,
+    CacheInterceptor? cache,
+    OfflineQueueInterceptor? offlineQueue,
+    CircuitBreakerInterceptor? circuitBreaker,
+    RetryInterceptor? retry,
     Map<String, String>? defaultHeaders,
     String defaultAccept = _json,
     String defaultAcceptLanguage = _language,
@@ -235,6 +344,12 @@ class ApiClientConfig {
     maxRequestBodyBytes: maxRequestBodyBytes,
     maxResponseBodyBytes: maxResponseBodyBytes,
     interceptors: interceptors,
+    attemptInterceptors: attemptInterceptors,
+    dedup: dedup,
+    cache: cache,
+    offlineQueue: offlineQueue,
+    circuitBreaker: circuitBreaker,
+    retry: retry,
     defaultHeaders: defaultHeaders,
     defaultAccept: defaultAccept,
     defaultAcceptLanguage: defaultAcceptLanguage,

@@ -56,9 +56,7 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-            ],
+            dedup: DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
           ),
         );
 
@@ -105,14 +103,12 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-              RetryInterceptor(
-                policy: RetryPolicy.exponential(
-                  baseDelay: const Duration(milliseconds: 1),
-                ),
+            dedup: DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+            retry: RetryInterceptor(
+              policy: RetryPolicy.exponential(
+                baseDelay: const Duration(milliseconds: 1),
               ),
-            ],
+            ),
           ),
         );
         final results = await within(
@@ -329,16 +325,14 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            DedupInterceptor(),
-            RetryInterceptor(
-              policy: RetryPolicy(
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
-                retryOnStatus: const {503},
-              ),
+          dedup: DedupInterceptor(),
+          retry: RetryInterceptor(
+            policy: RetryPolicy(
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
+              retryOnStatus: const {503},
             ),
-          ],
+          ),
         ),
       );
 
@@ -369,16 +363,14 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-              RetryInterceptor(
-                policy: RetryPolicy(
-                  baseDelay: const Duration(milliseconds: 1),
-                  useJitter: false,
-                ),
+            dedup: DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+            retry: RetryInterceptor(
+              policy: RetryPolicy(
+                baseDelay: const Duration(milliseconds: 1),
+                useJitter: false,
               ),
-              _AddHeaderInterceptor(),
-            ],
+            ),
+            attemptInterceptors: [_AddHeaderInterceptor()],
           ),
         );
 
@@ -414,7 +406,7 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [DedupInterceptor()],
+            dedup: DedupInterceptor(),
           ),
         );
         final results = await Future.wait([
@@ -462,16 +454,14 @@ void main() {
       ApiClientConfig.test(
         baseUrl: 'https://api.example.com',
         adapter: mock,
-        interceptors: [
-          RetryInterceptor(
-            policy: RetryPolicy(
-              baseDelay: const Duration(milliseconds: 1),
-              useJitter: false,
-              retryOnStatus: const {503},
-            ),
+        retry: RetryInterceptor(
+          policy: RetryPolicy(
+            baseDelay: const Duration(milliseconds: 1),
+            useJitter: false,
+            retryOnStatus: const {503},
           ),
-          DedupInterceptor(),
-        ],
+        ),
+        dedup: DedupInterceptor(),
       ),
     );
 
@@ -502,13 +492,11 @@ void main() {
       ApiClientConfig.test(
         baseUrl: 'https://api.example.com',
         adapter: mock,
-        interceptors: [
-          DedupInterceptor(),
-          CacheInterceptor(
-            store: store,
-            defaultPolicy: CachePolicy.cacheFirst(),
-          ),
-        ],
+        dedup: DedupInterceptor(),
+        cache: CacheInterceptor(
+          store: store,
+          defaultPolicy: CachePolicy.cacheFirst(),
+        ),
       ),
     );
     final warm = await client.get<dynamic>('c');

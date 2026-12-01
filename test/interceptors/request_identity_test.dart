@@ -29,12 +29,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: MemoryCacheStore(),
-              defaultPolicy: CachePolicy.cacheFirst(),
-            ),
-          ],
+          cache: CacheInterceptor(
+            store: MemoryCacheStore(),
+            defaultPolicy: CachePolicy.cacheFirst(),
+          ),
         ),
       );
       return (client: client, mock: mock);

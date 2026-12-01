@@ -367,12 +367,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://x.test',
             adapter: adapter,
-            interceptors: [
-              CacheInterceptor(
-                store: store,
-                defaultPolicy: CachePolicy.cacheFirst(),
-              ),
-            ],
+            cache: CacheInterceptor(
+              store: store,
+              defaultPolicy: CachePolicy.cacheFirst(),
+            ),
           ),
         );
 
@@ -398,12 +396,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://x.test',
             adapter: adapter,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: store,
-                isOnline: () async => false,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: store,
+              isOnline: () async => false,
+            ),
           ),
         );
         final res = await client.post<Map<String, dynamic>>('orders', {'q': 1});

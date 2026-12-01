@@ -17,7 +17,7 @@ void main() {
       ApiClientConfig.test(
         baseUrl: 'https://api.example.com',
         adapter: mock,
-        interceptors: [breaker],
+        circuitBreaker: breaker,
       ),
     );
 
@@ -209,12 +209,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              breaker,
-              RetryInterceptor(
-                policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false),
-              ),
-            ],
+            circuitBreaker: breaker,
+            retry: RetryInterceptor(
+              policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false),
+            ),
           ),
         );
 
@@ -252,12 +250,10 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [
-            breaker,
-            RetryInterceptor(
-              policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false),
-            ),
-          ],
+          circuitBreaker: breaker,
+          retry: RetryInterceptor(
+            policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false),
+          ),
         ),
       );
 

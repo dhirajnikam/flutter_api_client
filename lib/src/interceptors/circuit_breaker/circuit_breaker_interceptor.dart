@@ -36,18 +36,20 @@ enum CircuitState {
 /// 16) later succeeds it still closes the circuit, so a slow but healthy
 /// origin can recover, but its failure is ignored.
 ///
-/// Place it BEFORE `RetryInterceptor` in the interceptor list so retries of a
-/// tripped host are also cut short. In that order the breaker sees only each
-/// call's final outcome, so [failureThreshold] counts failed calls, not
-/// individual retry attempts. In that order the half-open probe's own retries
-/// are let through, and its final outcome closes or reopens the circuit.
+/// Goes in the `ApiClientConfig.circuitBreaker` slot, which runs it outside
+/// `RetryInterceptor`: retries of a tripped host are cut short, and the
+/// breaker sees only each call's final outcome, so [failureThreshold] counts
+/// failed calls, not individual retry attempts. The half-open probe's own
+/// retries are let through, and its final outcome closes or reopens the
+/// circuit.
 ///
 /// ```dart
-/// interceptors: [
-///   CircuitBreakerInterceptor(failureThreshold: 5,
+/// ApiClientConfig(
+///   baseUrl: 'https://api.example.com',
+///   circuitBreaker: CircuitBreakerInterceptor(failureThreshold: 5,
 ///       cooldown: const Duration(seconds: 30)),
-///   RetryInterceptor(policy: RetryPolicy()),
-/// ]
+///   retry: RetryInterceptor(policy: RetryPolicy()),
+/// )
 /// ```
 ///
 /// Cancellation ([CancelError]) and 4xx responses are not failures — they

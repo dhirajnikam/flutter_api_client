@@ -244,14 +244,12 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
-            interceptors: [
-              CacheInterceptor(
-                store: store,
-                defaultPolicy: CachePolicy.cacheFirst(
-                  ttl: const Duration(hours: 1),
-                ),
+            cache: CacheInterceptor(
+              store: store,
+              defaultPolicy: CachePolicy.cacheFirst(
+                ttl: const Duration(hours: 1),
               ),
-            ],
+            ),
           ),
         );
 

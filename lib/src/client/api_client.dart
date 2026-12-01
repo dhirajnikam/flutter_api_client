@@ -20,6 +20,10 @@ import 'response_decoder.dart';
 /// HTTP API client with pluggable transport, interceptors, retries, caching,
 /// dedup, refresh-queue auth, and spec-driven mocks.
 ///
+/// Requests run through a fixed chain, outermost first: auth →
+/// `interceptors` → dedup → cache → offline queue → circuit breaker → retry →
+/// `attemptInterceptors` → transport. See [ApiClientConfig.interceptors].
+///
 /// Every method returns an [ApiResult]; transport, HTTP, and decode failures
 /// are surfaced as a [Failure], never thrown. Pass a `decoder` to turn the
 /// JSON body into `T`; without one, `T` must match the raw decoded shape.
@@ -35,12 +39,30 @@ class ApiClient {
       _chain = InterceptorChain([
         ..._autoAuthInterceptor(config),
         ...config.interceptors,
+      ]),
+      _attemptChain = InterceptorChain([
+        ?config.dedup,
+        ?config.cache,
+        ?config.offlineQueue,
+        ?config.circuitBreaker,
+        ?config.retry,
+        ...config.attemptInterceptors,
       ]);
 
   final ApiClientConfig _config;
   final HttpAdapter _adapter;
   final ErrorMessageExtractor _errorMessageExtractor;
+
+  /// Auth and the once-per-call [ApiClientConfig.interceptors]. Its transport
+  /// is [_attemptChain], so a retry (which restarts the chain it is in) does
+  /// not run these again.
   final InterceptorChain _chain;
+
+  /// The slots in their fixed order, then the per-attempt interceptors. A
+  /// retry restarts this chain: the bundled interceptors keep their 1.x
+  /// behaviour (the breaker can still cut a retry short), and the slots
+  /// outside retry see only the final outcome on the way back.
+  final InterceptorChain _attemptChain;
 
   late final _decoder = ResponseDecoder(
     charset: _config.charset,
@@ -275,7 +297,7 @@ class ApiClient {
         isMultipart: isMultipart,
         extra: _seed(options),
       ),
-      transport: transport,
+      transport: (req) => _attemptChain.run(request: req, transport: transport),
     );
   }
 

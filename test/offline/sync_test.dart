@@ -428,12 +428,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: offline,
-            interceptors: [
-              OfflineQueueInterceptor(
-                store: HiveOfflineQueueStore(box),
-                priorityOf: (req) => req.endpoint == 'order' ? 10 : 0,
-              ),
-            ],
+            offlineQueue: OfflineQueueInterceptor(
+              store: HiveOfflineQueueStore(box),
+              priorityOf: (req) => req.endpoint == 'order' ? 10 : 0,
+            ),
           ),
         );
         await first.post<dynamic>('item', {'n': 1});

@@ -282,7 +282,7 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://x.test',
           adapter: _CrashingAdapter(),
-          interceptors: [OfflineQueueInterceptor(store: store)],
+          offlineQueue: OfflineQueueInterceptor(store: store),
         ),
       );
 
@@ -298,15 +298,13 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://x.test',
           adapter: _CrashingAdapter(),
-          interceptors: [
-            OfflineQueueInterceptor(
-              store: store,
-              // A plain create POST must not be duplicated; the keyed PUT may.
-              replaySafetyOf: (req) => req.method.toUpperCase() == 'POST'
-                  ? ReplaySafety.atMostOnce
-                  : ReplaySafety.atLeastOnce,
-            ),
-          ],
+          offlineQueue: OfflineQueueInterceptor(
+            store: store,
+            // A plain create POST must not be duplicated; the keyed PUT may.
+            replaySafetyOf: (req) => req.method.toUpperCase() == 'POST'
+                ? ReplaySafety.atMostOnce
+                : ReplaySafety.atLeastOnce,
+          ),
         ),
       );
 

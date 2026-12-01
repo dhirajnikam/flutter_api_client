@@ -138,7 +138,7 @@ void main() {
             ApiClientConfig.test(
               baseUrl: 'https://api.example.com',
               adapter: mock,
-              interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
+              offlineQueue: OfflineQueueInterceptor(store: interceptorStore),
             ),
           );
           final mutations = OfflineMutations(
@@ -172,7 +172,7 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://api.example.com',
           adapter: mock,
-          interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
+          offlineQueue: OfflineQueueInterceptor(store: interceptorStore),
         ),
       );
       // Not const: a const instance would be shared anyway.

@@ -119,7 +119,7 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://x.test',
           adapter: adapter,
-          interceptors: [cache],
+          cache: cache,
         ),
       );
 
