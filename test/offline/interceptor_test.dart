@@ -2,6 +2,8 @@ import 'dart:typed_data';
 import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/offline.dart';
+
 /// A store whose writes always fail (e.g. disk full / unserializable body).
 class _AlwaysThrowStore implements OfflineQueueStore {
   @override
@@ -10,7 +12,7 @@ class _AlwaysThrowStore implements OfflineQueueStore {
   }
 
   @override
-  Future<List<QueuedRequest>> drain() async => const [];
+  Future<List<QueuedRequest>> peekAll() async => const [];
 
   @override
   Future<void> remove(String id) async {}
@@ -41,7 +43,7 @@ void main() {
 
       await client.post<dynamic>('save', {'x': 1});
       expect(await store.length, 1);
-      final items = await store.drain();
+      final items = await store.peekAll();
       expect(items.first.method, 'POST');
       expect(items.first.endpoint, 'save');
     });
@@ -96,7 +98,7 @@ void main() {
           options: const RequestOptions(headers: {'x-tenant': 'tenant-a'}),
         );
 
-        final queued = await store.drain();
+        final queued = await store.peekAll();
         expect(queued, hasLength(1));
         expect(queued.first.headers.containsKey('Authorization'), false);
         expect(queued.first.headers['x-tenant'], 'tenant-a');
@@ -130,7 +132,7 @@ void main() {
           headers: {'Authorization': 'Bearer SECRET'},
         ),
       );
-      final drained = await store.drain();
+      final drained = await store.peekAll();
       expect(drained, hasLength(1));
       final hk = drained.single.headers.keys
           .map((k) => k.toLowerCase())
@@ -234,7 +236,7 @@ void main() {
         await client.post<dynamic>('save', {'n': 1});
         await client.post<dynamic>('save', {'n': 2});
 
-        final drained = await store.drain();
+        final drained = await store.peekAll();
         expect(drained, hasLength(2), reason: 'no write may be lost');
         final ids = drained.map((e) => e.id).toSet();
         expect(ids, hasLength(2), reason: 'ids must be unique');
@@ -488,10 +490,7 @@ void main() {
 
       await client.post<dynamic>('public', {'t': 1}, includeToken: false);
       offline = false;
-      final report = await OfflineQueueReplayer(
-        store: store,
-        client: client,
-      ).replay();
+      final report = await OfflineSyncManager(client: client).replay();
 
       expect(report.succeeded, 1);
       expect(

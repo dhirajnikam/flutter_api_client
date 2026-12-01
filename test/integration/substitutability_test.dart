@@ -162,11 +162,7 @@ class _CountingQueueStore implements OfflineQueueStore {
   Future<void> enqueue(QueuedRequest request) async => items.add(request);
 
   @override
-  Future<List<QueuedRequest>> drain() async {
-    final out = List<QueuedRequest>.from(items);
-    items.clear();
-    return out;
-  }
+  Future<List<QueuedRequest>> peekAll() async => List.of(items);
 
   @override
   Future<void> remove(String id) async => items.removeWhere((r) => r.id == id);

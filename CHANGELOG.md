@@ -68,6 +68,36 @@
   attempt (1.12's `onResponse` override is gone). In its slot it sees only a
   call's final error, so a write is queued at most once per call and never
   after a retry delivered it, a cancel ended it, or the server answered.
+* Offline writes are captured only by the `OfflineQueueInterceptor` in the
+  `offlineQueue` slot, from the resolved request: the pinned base URL, the
+  merged default and extra headers, and the configured credential header left
+  out. `ApiClient.offlineQueue` returns that interceptor.
+* `OfflineMutations({required ApiClient client})`: the `store:` parameter is
+  removed; the client must have an `offlineQueue`, and `mutate` throws a
+  `StateError` (before `apply`) without one. `mutate` sends its write tagged
+  for the interceptor, which queues it on any transient error (its `isOnline`
+  probe and `methods` filter do not apply) with `mutate`'s `priority` and
+  `replaySafety`. The interceptor's `onQueued` now fires for `mutate` writes.
+  A write that cannot be queued (a `FormData` body, or the store failed) is
+  rolled back.
+* `OfflineMutations.buildReplayer` and `OfflineMutations.handleOutcome` are
+  removed. An `OfflineSyncManager` on the same client runs a `mutate`
+  rollback when its write is dead-lettered, before calling `onOutcome`.
+* `OfflineQueueReplayer` is no longer exported (with it go `replay()` and
+  1.12's `pendingCount`). `OfflineSyncManager({required ApiClient client,
+  ...})` replaces `OfflineSyncManager(replayer: ...)` and takes the replay
+  options itself: `maxAttempts`, `compare`, `haltOnFailure`,
+  `neverSentMaxAge`, `onDeadLetter` and `onOutcome`, next to `onlineStream`,
+  `retryDelay`, `replayOnStart`, `onReport` and `fetchSteps`. Its store is the
+  client's `offlineQueue` store (a `StateError` without one). It adds
+  `pendingCount`; run a pass with `syncNow()` or `runOnce()`. It is the one
+  guard against overlapping passes. `ReplayOutcome` and `OfflineReplayReport`
+  are still exported.
+* `OfflineQueueStore` is exactly `enqueue`, `peekAll`, `remove(id)` and
+  `length`: `drain()` is removed and `PeekableOfflineQueueStore` is merged
+  into it. A custom store must implement `peekAll` and `remove`. Records stay
+  stored until each one settles, so a replay pass can no longer drop a
+  drain-only store's tail. The persisted `QueuedRequest` JSON is unchanged.
 
 ## 1.12.0
 

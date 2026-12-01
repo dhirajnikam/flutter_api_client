@@ -7,10 +7,16 @@ import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import '../support/offline.dart';
+
 Uint8List _b(String s) => Uint8List.fromList(utf8.encode(s));
 
-ApiClient _client(MockAdapter mock) => ApiClient(
-  ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+ApiClient _client(MockAdapter mock, OfflineQueueStore store) => ApiClient(
+  ApiClientConfig.test(
+    baseUrl: 'https://api.example.com',
+    adapter: mock,
+    offlineQueue: OfflineQueueInterceptor(store: store),
+  ),
 );
 
 /// Runs an async test [body] in fake time. The retry tests wait on timers of
@@ -56,14 +62,12 @@ void main() {
 
       final mock = MockAdapter();
       mock.on('POST', RegExp(r'/save$'), statusCode: 200, body: {'ok': true});
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
-      );
+      final client = _client(mock, store);
 
       final connectivity = StreamController<bool>();
       final reports = <OfflineReplayReport>[];
       final sync = OfflineSyncManager(
-        replayer: OfflineQueueReplayer(store: store, client: client),
+        client: client,
         onlineStream: connectivity.stream,
         onReport: reports.add,
       );
@@ -106,17 +110,12 @@ void main() {
             bodyBytes: _b('{}'),
           );
         });
-        final client = ApiClient(
-          ApiClientConfig.test(
-            baseUrl: 'https://api.example.com',
-            adapter: mock,
-          ),
-        );
+        final client = _client(mock, store);
 
         final connectivity = StreamController<bool>();
         final reports = <OfflineReplayReport>[];
         final sync = OfflineSyncManager(
-          replayer: OfflineQueueReplayer(store: store, client: client),
+          client: client,
           onlineStream: connectivity.stream,
           retryDelay: const Duration(milliseconds: 50),
           onReport: reports.add,
@@ -158,13 +157,11 @@ void main() {
         sends++;
         throw const NetworkError('offline');
       });
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
-      );
+      final client = _client(mock, store);
 
       final connectivity = StreamController<bool>();
       final sync = OfflineSyncManager(
-        replayer: OfflineQueueReplayer(store: store, client: client),
+        client: client,
         onlineStream: connectivity.stream,
         retryDelay: const Duration(milliseconds: 50),
       );
@@ -198,14 +195,9 @@ void main() {
 
       final mock = MockAdapter();
       mock.on('POST', RegExp(r'/boot$'), statusCode: 200, body: {'ok': true});
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
-      );
+      final client = _client(mock, store);
 
-      final sync = OfflineSyncManager(
-        replayer: OfflineQueueReplayer(store: store, client: client),
-        replayOnStart: true,
-      );
+      final sync = OfflineSyncManager(client: client, replayOnStart: true);
       addTearDown(sync.dispose);
 
       sync.start();
@@ -242,7 +234,7 @@ void main() {
         final connectivity = StreamController<bool>();
         final reports = <OfflineReplayReport>[];
         final sync = OfflineSyncManager(
-          replayer: OfflineQueueReplayer(store: store, client: _client(mock)),
+          client: _client(mock, store),
           onlineStream: connectivity.stream,
           onReport: reports.add,
           fetchSteps: [
@@ -292,7 +284,7 @@ void main() {
         var fetches = 0;
         final connectivity = StreamController<bool>();
         final sync = OfflineSyncManager(
-          replayer: OfflineQueueReplayer(store: store, client: _client(mock)),
+          client: _client(mock, store),
           onlineStream: connectivity.stream,
           retryDelay: const Duration(milliseconds: 50),
           fetchSteps: [() async => ++fetches > 0],
@@ -319,10 +311,7 @@ void main() {
         var calls = 0;
         final connectivity = StreamController<bool>();
         final sync = OfflineSyncManager(
-          replayer: OfflineQueueReplayer(
-            store: InMemoryOfflineQueueStore(),
-            client: _client(MockAdapter()),
-          ),
+          client: _client(MockAdapter(), InMemoryOfflineQueueStore()),
           onlineStream: connectivity.stream,
           retryDelay: const Duration(milliseconds: 50),
           fetchSteps: [
@@ -383,7 +372,7 @@ void main() {
         );
       });
       final sync = OfflineSyncManager(
-        replayer: OfflineQueueReplayer(store: store, client: _client(mock)),
+        client: _client(mock, store),
         fetchSteps: [
           () async {
             log.add('fetch');
@@ -452,11 +441,8 @@ void main() {
           });
         final store = HiveOfflineQueueStore(box);
         final sync = OfflineSyncManager(
-          replayer: OfflineQueueReplayer(
-            store: store,
-            client: _client(online),
-            haltOnFailure: true,
-          ),
+          client: _client(online, store),
+          haltOnFailure: true,
           fetchSteps: [
             () async {
               log.add('fetch');
@@ -473,56 +459,48 @@ void main() {
     );
   });
 
-  group('OfflineQueueReplayer haltOnFailure', () {
-    for (final peekable in [true, false]) {
-      test(
-        'stops at the first re-enqueued request (peekable: $peekable)',
-        () async {
-          final OfflineQueueStore store = peekable
-              ? InMemoryOfflineQueueStore()
-              : _DrainOnlyStore(InMemoryOfflineQueueStore());
-          for (final (i, id) in ['parent', 'child', 'grandchild'].indexed) {
-            await store.enqueue(
-              QueuedRequest(
-                id: id,
-                method: 'POST',
-                endpoint: id,
-                headers: const {},
-                createdAt: DateTime(2024, 1, 1 + i),
-              ),
-            );
-          }
-          final sent = <String>[];
-          var online = false;
-          final mock = MockAdapter();
-          mock.onRequest('POST', RegExp(r'.*'), (req) async {
-            sent.add(req.url.pathSegments.last);
-            if (!online) throw const NetworkError('dropped');
-            return AdapterResponse(
-              statusCode: 200,
-              headers: const {'content-type': 'application/json'},
-              bodyBytes: _b('{}'),
-            );
-          });
-          final replayer = OfflineQueueReplayer(
-            store: store,
-            client: _client(mock),
-            haltOnFailure: true,
-          );
-
-          final first = await replayer.replay();
-          expect(sent, ['parent'], reason: 'nothing jumps ahead of parent');
-          expect(first.reEnqueued, 1);
-          expect(await store.length, 3, reason: 'the tail stays queued');
-
-          online = true;
-          sent.clear();
-          final second = await replayer.replay();
-          expect(sent, ['parent', 'child', 'grandchild']);
-          expect(second.succeeded, 3);
-        },
+  group('OfflineSyncManager haltOnFailure', () {
+    test('stops at the first re-enqueued request', () async {
+      final store = InMemoryOfflineQueueStore();
+      for (final (i, id) in ['parent', 'child', 'grandchild'].indexed) {
+        await store.enqueue(
+          QueuedRequest(
+            id: id,
+            method: 'POST',
+            endpoint: id,
+            headers: const {},
+            createdAt: DateTime(2024, 1, 1 + i),
+          ),
+        );
+      }
+      final sent = <String>[];
+      var online = false;
+      final mock = MockAdapter();
+      mock.onRequest('POST', RegExp(r'.*'), (req) async {
+        sent.add(req.url.pathSegments.last);
+        if (!online) throw const NetworkError('dropped');
+        return AdapterResponse(
+          statusCode: 200,
+          headers: const {'content-type': 'application/json'},
+          bodyBytes: _b('{}'),
+        );
+      });
+      final replayer = OfflineSyncManager(
+        client: _client(mock, store),
+        haltOnFailure: true,
       );
-    }
+
+      final first = await replayer.replay();
+      expect(sent, ['parent'], reason: 'nothing jumps ahead of parent');
+      expect(first.reEnqueued, 1);
+      expect(await store.length, 3, reason: 'the tail stays queued');
+
+      online = true;
+      sent.clear();
+      final second = await replayer.replay();
+      expect(sent, ['parent', 'child', 'grandchild']);
+      expect(second.succeeded, 3);
+    });
   });
 
   // Ported from the removed OfflineAutoReplay to its replacement.
@@ -544,7 +522,7 @@ void main() {
       final reports = <OfflineReplayReport>[];
       final conn = StreamController<bool>();
       final auto = OfflineSyncManager(
-        replayer: OfflineQueueReplayer(store: store, client: _client(mock)),
+        client: _client(mock, store),
         onlineStream: conn.stream,
         onReport: reports.add,
       );
@@ -566,19 +544,128 @@ void main() {
       await conn.close();
     });
   });
-}
 
-/// Hides `peekAll`, so the replayer takes its drain-based path.
-class _DrainOnlyStore implements OfflineQueueStore {
-  _DrainOnlyStore(this._inner);
-  final InMemoryOfflineQueueStore _inner;
+  group('OfflineSyncManager 2.0 wiring', () {
+    test('throws a StateError on a client without an offlineQueue', () {
+      final client = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: MockAdapter(),
+        ),
+      );
+      expect(
+        () => OfflineSyncManager(client: client),
+        throwsA(isA<StateError>()),
+      );
+    });
 
-  @override
-  Future<void> enqueue(QueuedRequest request) => _inner.enqueue(request);
-  @override
-  Future<List<QueuedRequest>> drain() => _inner.drain();
-  @override
-  Future<void> remove(String id) => _inner.remove(id);
-  @override
-  Future<int> get length => _inner.length;
+    test(
+      'a dead-lettered mutate write is rolled back before onOutcome',
+      () async {
+        final store = InMemoryOfflineQueueStore();
+        var reachable = false;
+        final mock = MockAdapter();
+        mock.onRequest('POST', RegExp(r'/todos$'), (_) async {
+          if (!reachable) throw const NetworkError('offline');
+          return AdapterResponse(
+            statusCode: 422,
+            headers: const {'content-type': 'application/json'},
+            bodyBytes: _b('{"message":"invalid"}'),
+          );
+        });
+        final client = _client(mock, store);
+        final log = <String>[];
+        final mutations = OfflineMutations(client: client);
+        await mutations.mutate<dynamic>(
+          'POST',
+          'todos',
+          {'title': 'x'},
+          apply: () async => log.add('apply'),
+          rollback: () async => log.add('rollback'),
+        );
+        expect(await store.length, 1);
+
+        reachable = true;
+        final sync = OfflineSyncManager(
+          client: client,
+          onOutcome: (request, outcome) => log.add('onOutcome ${outcome.name}'),
+        );
+        addTearDown(sync.dispose);
+        final report = await sync.replay();
+
+        expect(report.deadLettered, 1);
+        expect(log, ['apply', 'rollback', 'onOutcome deadLettered']);
+        expect(await store.length, 0);
+      },
+    );
+
+    test('a replayed mutate write that succeeds is not rolled back', () async {
+      final store = InMemoryOfflineQueueStore();
+      var online = false;
+      final mock = MockAdapter();
+      mock.onRequest('POST', RegExp(r'/todos$'), (_) async {
+        if (!online) throw const NetworkError('offline');
+        return AdapterResponse(
+          statusCode: 201,
+          headers: const {'content-type': 'application/json'},
+          bodyBytes: _b('{}'),
+        );
+      });
+      final client = _client(mock, store);
+      var rolledBack = 0;
+      await OfflineMutations(client: client).mutate<dynamic>('POST', 'todos', {
+        'title': 'x',
+      }, rollback: () async => rolledBack++);
+
+      online = true;
+      final sync = OfflineSyncManager(client: client);
+      addTearDown(sync.dispose);
+      expect((await sync.replay()).succeeded, 1);
+      expect(rolledBack, 0);
+    });
+
+    test('concurrent syncNow calls share one pass', () async {
+      final store = InMemoryOfflineQueueStore();
+      await store.enqueue(
+        QueuedRequest(
+          id: 'once',
+          method: 'POST',
+          endpoint: 'once',
+          headers: const {},
+          createdAt: DateTime(2024),
+        ),
+      );
+      var sends = 0;
+      final gate = Completer<void>();
+      final mock = MockAdapter();
+      mock.onRequest('POST', RegExp(r'/once$'), (_) async {
+        sends++;
+        await gate.future;
+        return AdapterResponse(
+          statusCode: 200,
+          headers: const {'content-type': 'application/json'},
+          bodyBytes: _b('{}'),
+        );
+      });
+      final reports = <OfflineReplayReport>[];
+      final sync = OfflineSyncManager(
+        client: _client(mock, store),
+        onReport: reports.add,
+      );
+      addTearDown(sync.dispose);
+
+      final a = sync.syncNow();
+      final b = sync.syncNow();
+      final c = sync.runOnce();
+      gate.complete();
+      final ra = await a;
+      final rb = await b;
+
+      expect(identical(ra, rb), isTrue, reason: 'one pass, one report');
+      expect(await c, isTrue);
+      expect(sends, 1);
+      expect(reports, hasLength(1));
+      expect(ra!.succeeded, 1);
+    });
+  });
 }

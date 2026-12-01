@@ -127,7 +127,6 @@ Future<_OfflineSync> _startOfflineSync() async {
   final client = buildSyncClient(store, onQueued: _syncWhenConnected);
   final sync = buildSync(
     client,
-    store,
     // The plugin repeats events; distinct() gives one sync per change.
     onlineStream: Connectivity().onConnectivityChanged
         .map((r) => !r.contains(ConnectivityResult.none))
@@ -185,7 +184,6 @@ Future<bool> runBackgroundSync() async {
   final client = buildSyncClient(store);
   final sync = buildSync(
     client,
-    store,
     log: (line) => debugPrint('FAC_SYNC [background] $line'),
   );
   try {

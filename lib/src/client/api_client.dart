@@ -12,6 +12,7 @@ import '../http/http_stream_response.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/interceptor_chain.dart';
 import '../interceptors/internal_headers.dart';
+import '../interceptors/offline_queue/offline_queue_interceptor.dart';
 import '../interceptors/seeded_extra.dart';
 import 'error_message_extractor.dart';
 import 'api_client_config.dart';
@@ -93,6 +94,10 @@ class ApiClient {
 
   /// The transport this client sends through.
   HttpAdapter get adapter => _adapter;
+
+  /// The interceptor in the [ApiClientConfig.offlineQueue] slot, or `null`.
+  /// `OfflineMutations` and `OfflineSyncManager` reach the queue through it.
+  OfflineQueueInterceptor? get offlineQueue => _config.offlineQueue;
 
   /// Sends a request with an arbitrary HTTP [method]. [get], [post], [put],
   /// [patch], [delete] and [query] are shorthands for this.

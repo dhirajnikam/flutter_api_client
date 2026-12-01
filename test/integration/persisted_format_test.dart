@@ -75,19 +75,17 @@ void main() {
       final mock = MockAdapter()
         ..on('POST', RegExp(r'/todos'), statusCode: 201, body: const {})
         ..on('DELETE', RegExp(r'/todos/1$'), statusCode: 204, body: '');
+      final store = HiveOfflineQueueStore(box);
       final client = ApiClient(
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: mock,
           getAccessToken: () async => 'token',
+          offlineQueue: OfflineQueueInterceptor(store: store),
         ),
       );
-      final store = HiveOfflineQueueStore(box);
 
-      final report = await OfflineQueueReplayer(
-        store: store,
-        client: client,
-      ).replay();
+      final report = (await OfflineSyncManager(client: client).syncNow())!;
 
       expect(report.succeeded, 2);
       expect(await store.length, 0);

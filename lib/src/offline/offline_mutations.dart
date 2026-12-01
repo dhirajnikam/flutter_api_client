@@ -4,25 +4,25 @@ import '../core/api_result.dart';
 import '../core/request_options.dart';
 import '../interceptors/offline_queue/offline_queue.dart';
 import '../interceptors/offline_queue/outbox.dart';
-import 'offline_queue_replayer.dart';
 
 /// Optimistic offline mutations with pluggable local-data callbacks.
 ///
 /// This is the front door for "modify local data now, sync the API call later".
 /// Call [mutate] instead of `client.post`/`put`/`patch`/`delete` for any write
-/// you want to survive being offline:
+/// you want to survive being offline. [client] must be configured with an
+/// `offlineQueue` (`ApiClientConfig.offlineQueue`):
 ///
 /// 1. `apply` runs immediately, so your local store (and UI) update at once.
 /// 2. The request is sent through [client]. On success, done.
-/// 3. If it fails because the device is offline (a `NetworkError`/`TimeoutError`),
-///    the request is enqueued into [store] for later replay and the optimistic
-///    state is kept.
+/// 3. If it fails transiently (a `NetworkError`/`TimeoutError`), the client's
+///    offline queue stores it for later replay (whatever its `isOnline` probe
+///    says) and the optimistic state is kept. Its `onQueued` fires.
 /// 4. If the server was reached and rejected the write (any non-transient
 ///    error), `rollback` runs and the optimistic state is undone.
 ///
-/// When connectivity returns, drive an [OfflineQueueReplayer] (see
-/// [buildReplayer]). On a queued request's terminal outcome the manager commits
-/// (drops the rollback) on success or runs `rollback` on dead-letter.
+/// When connectivity returns, an `OfflineSyncManager` on the same [client]
+/// replays the queue. On a queued request's terminal outcome it commits (drops
+/// the rollback) on success or runs `rollback` on dead-letter.
 ///
 /// The package stays model-agnostic: it never touches your data directly, it
 /// just calls the `apply`/`rollback` closures you supply, so it works with Hive,
@@ -35,22 +35,18 @@ import 'offline_queue_replayer.dart';
 /// closures, which Dart can't do; if you need restart-durable rollback, make
 /// `apply` write a "pending" marker your own code reconciles on startup.
 class OfflineMutations {
-  OfflineMutations({required this.client, required this.store});
+  OfflineMutations({required this.client});
 
-  /// Client each mutation is attempted (and later replayed) through.
+  /// Client each mutation is attempted through. Its `offlineQueue` queues the
+  /// mutations that fail transiently.
   final ApiClient client;
 
-  /// Queue failed mutations are persisted into for later replay.
-  final OfflineQueueStore store;
-
-  /// In-memory rollback closures, keyed by [QueuedRequest.id]. See the
-  /// class-level ponytail note on why these are not persisted.
-  final Map<String, Future<void> Function()> _rollbacks = {};
-
   /// Applies [apply] optimistically, sends the mutation, and queues it for
-  /// replay if the device is offline.
+  /// replay if it fails transiently.
   ///
-  /// [method] is one of `POST`/`PUT`/`PATCH`/`DELETE` (case-insensitive).
+  /// Throws a [StateError] when [client] has no `offlineQueue`, and an
+  /// [ArgumentError] for any [method] but `POST`/`PUT`/`PATCH`/`DELETE`
+  /// (case-insensitive); [apply] has not run in either case.
   /// [priority] sets the replay [QueuedRequest.priority] (higher replays first).
   /// [replaySafety] sets the delivery guarantee: the default
   /// [ReplaySafety.atLeastOnce] may resend a request whose send was interrupted,
@@ -58,7 +54,8 @@ class OfflineMutations {
   /// duplicate record is worse than a dropped one. An `atMostOnce` mutation
   /// whose transient failure is ambiguous is dead-lettered, which runs
   /// [rollback]; one rejected before it was sent (open circuit) stays queued.
-  /// [rollback] is run if the write is rejected by the server now, or if it is
+  /// [rollback] is run if the write is rejected by the server now, if it
+  /// cannot be queued (a `FormData` body, or the store failed), or if it is
   /// dead-lettered during replay later.
   ///
   /// Returns the underlying [ApiResult]: `Success` when it went through, or a
@@ -74,6 +71,12 @@ class OfflineMutations {
     RequestOptions? options,
     T Function(Object json)? decoder,
   }) async {
+    if (client.offlineQueue == null) {
+      throw StateError(
+        'OfflineMutations.mutate needs a client configured with an '
+        'offlineQueue (ApiClientConfig.offlineQueue).',
+      );
+    }
     final verb = method.toUpperCase();
     if (!offlineWriteMethods.contains(verb)) {
       throw ArgumentError.value(
@@ -84,81 +87,28 @@ class OfflineMutations {
     }
     if (apply != null) await apply();
 
-    // Marked so an OfflineQueueInterceptor on [client] leaves the queueing to
-    // this method, which holds the rollback.
+    // The client's offline queue captures the write from the resolved request
+    // and registers [rollback] under its id before storing it.
+    final tag = MutateTag(
+      priority: priority,
+      replaySafety: replaySafety,
+      rollback: rollback,
+    );
     final result = await client.request<T>(
       verb,
       endpoint,
       data: sendableBody(verb, body),
-      options: ownedByOutbox(options),
+      options: taggedForMutate(options, tag),
       decoder: decoder,
     );
     if (result.isSuccess) return result;
 
+    // Rejected by the server (replaying would not help), or not queued
+    // (multipart, or the store failed) so it will never sync: undo it now.
     final error = (result as Failure<T>).error;
-    if (!error.isTransient) {
-      // The server was reached and rejected the write; replaying would not help,
-      // so undo the optimistic change immediately.
-      if (rollback != null) await rollback();
-      return result;
+    if ((!error.isTransient || tag.queuedId == null) && rollback != null) {
+      await rollback();
     }
-
-    // Only what the caller passed is known here: the client's default headers,
-    // base URL and configured credential header are resolved inside it.
-    final queued = captureWrite(
-      method: verb,
-      endpoint: endpoint,
-      headers: {...?options?.extraHeaders, ...?options?.headers},
-      includeToken: options?.includeToken ?? true,
-      body: body,
-      queryParameters: options?.queryParameters,
-      baseUrlOverride: options?.baseUrlOverride,
-      priority: priority,
-      replaySafety: replaySafety,
-    );
-    if (queued == null) {
-      // Cannot be queued (multipart), so it will never sync: undo it now.
-      if (rollback != null) await rollback();
-      return result;
-    }
-    if (rollback != null) _rollbacks[queued.id] = rollback;
-    await store.enqueue(queued);
     return result;
   }
-
-  /// Wire this into an [OfflineQueueReplayer.onOutcome] to commit or roll back
-  /// optimistic state as each queued request is replayed. [buildReplayer] does
-  /// this for you; use this directly only if you construct the replayer yourself.
-  Future<void> handleOutcome(
-    QueuedRequest request,
-    ReplayOutcome outcome,
-  ) async {
-    switch (outcome) {
-      case ReplayOutcome.succeeded:
-        _rollbacks.remove(request.id);
-      case ReplayOutcome.deadLettered:
-        final rollback = _rollbacks.remove(request.id);
-        if (rollback != null) await rollback();
-      case ReplayOutcome.reEnqueued:
-        // Still pending a future pass — keep the rollback registered.
-        break;
-    }
-  }
-
-  /// Builds an [OfflineQueueReplayer] already wired to this manager's
-  /// [handleOutcome], so replaying commits/rolls back optimistic state for you.
-  OfflineQueueReplayer buildReplayer({
-    int maxAttempts = 3,
-    Comparator<QueuedRequest>? compare,
-    Duration? neverSentMaxAge,
-    bool haltOnFailure = false,
-  }) => OfflineQueueReplayer(
-    store: store,
-    client: client,
-    maxAttempts: maxAttempts,
-    compare: compare,
-    neverSentMaxAge: neverSentMaxAge,
-    haltOnFailure: haltOnFailure,
-    onOutcome: handleOutcome,
-  );
 }

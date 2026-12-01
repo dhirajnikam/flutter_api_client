@@ -45,7 +45,7 @@ void main() {
       expect(await store.length, 1);
     });
 
-    test('drain returns all items and empties store', () async {
+    test('peekAll returns all items without removing them', () async {
       final store = InMemoryOfflineQueueStore();
       await store.enqueue(
         QueuedRequest(
@@ -65,9 +65,9 @@ void main() {
           createdAt: DateTime(2024),
         ),
       );
-      final drained = await store.drain();
-      expect(drained, hasLength(2));
-      expect(await store.length, 0);
+      final peeked = await store.peekAll();
+      expect(peeked, hasLength(2));
+      expect(await store.length, 2);
     });
 
     test('remove deletes item by id', () async {
@@ -144,9 +144,9 @@ void main() {
     });
 
     test(
-      'drain returns persisted items in createdAt order and clears box',
+      'peekAll returns persisted items in createdAt order and keeps them',
       () async {
-        final env = await _openHiveBox('drain');
+        final env = await _openHiveBox('peek');
         addTearDown(() => _cleanupHiveBox(env));
 
         final store = HiveOfflineQueueStore(env.box);
@@ -169,10 +169,10 @@ void main() {
           ),
         );
 
-        final drained = await store.drain();
+        final peeked = await store.peekAll();
 
-        expect(drained.map((e) => e.id).toList(), ['earlier', 'later']);
-        expect(await store.length, 0);
+        expect(peeked.map((e) => e.id).toList(), ['earlier', 'later']);
+        expect(await store.length, 2);
       },
     );
 
@@ -217,15 +217,15 @@ void main() {
       env.box = reopened;
 
       final reopenedStore = HiveOfflineQueueStore(reopened);
-      final drained = await reopenedStore.drain();
+      final peeked = await reopenedStore.peekAll();
 
-      expect(drained, hasLength(1));
-      expect(drained.first.id, 'persisted');
-      expect(drained.first.body, {'v': 1});
+      expect(peeked, hasLength(1));
+      expect(peeked.first.id, 'persisted');
+      expect(peeked.first.body, {'v': 1});
     });
   });
 
-  group('InMemoryOfflineQueueStore.drain — ordering', () {
+  group('InMemoryOfflineQueueStore.peekAll — ordering', () {
     test(
       'returns requests oldest createdAt first regardless of enqueue order',
       () async {
@@ -248,8 +248,8 @@ void main() {
         await store.enqueue(newer);
         await store.enqueue(older);
 
-        final drained = await store.drain();
-        expect(drained.map((r) => r.id).toList(), ['a', 'b']);
+        final peeked = await store.peekAll();
+        expect(peeked.map((r) => r.id).toList(), ['a', 'b']);
       },
     );
   });
@@ -348,8 +348,8 @@ void main() {
     });
   });
 
-  group('drain ordering (priority then createdAt)', () {
-    test('InMemory store drains highest priority first, then oldest', () async {
+  group('peekAll ordering (priority then createdAt)', () {
+    test('InMemory store peeks highest priority first, then oldest', () async {
       final store = InMemoryOfflineQueueStore();
       // Enqueue out of order on both axes.
       await store.enqueue(
@@ -381,8 +381,8 @@ void main() {
         ),
       );
 
-      final drained = await store.drain();
-      expect(drained.map((e) => e.id).toList(), ['high', 'low-old', 'low-new']);
+      final peeked = await store.peekAll();
+      expect(peeked.map((e) => e.id).toList(), ['high', 'low-old', 'low-new']);
     });
   });
 

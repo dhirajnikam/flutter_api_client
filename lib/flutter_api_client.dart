@@ -111,7 +111,8 @@ export 'src/offline/hive_offline_queue_store.dart';
 export 'src/offline/offline_mutations.dart';
 export 'src/interceptors/offline_queue/offline_queue.dart';
 export 'src/interceptors/offline_queue/offline_queue_interceptor.dart';
-export 'src/offline/offline_queue_replayer.dart';
+export 'src/offline/offline_queue_replayer.dart'
+    show OfflineReplayReport, ReplayOutcome;
 export 'src/offline/offline_sync_manager.dart';
 
 // Spec

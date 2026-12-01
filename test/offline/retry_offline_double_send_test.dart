@@ -35,7 +35,7 @@ Future<(ApiResult<dynamic>, List<QueuedRequest>)> _putFailingOnce(
   );
   final res = await client.put<dynamic>('item', {'v': 1});
   expect(sends, 2);
-  return (res, await store.drain());
+  return (res, await store.peekAll());
 }
 
 void main() {

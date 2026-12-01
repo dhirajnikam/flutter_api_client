@@ -9,6 +9,8 @@ import 'dart:typed_data';
 import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/offline.dart';
+
 /// A transport that dies partway through the send, standing in for the crash
 /// window the two guarantees differ over: the request left the queue, but the
 /// pass never reached the code that removes it.
@@ -108,7 +110,7 @@ void main() {
     });
   });
 
-  group('OfflineQueueReplayer honours replaySafety', () {
+  group('OfflineSyncManager honours replaySafety', () {
     test(
       'atMostOnce request is gone from the store before its send lands',
       () async {
@@ -122,9 +124,13 @@ void main() {
           lengthDuringSend = await store.length;
         });
         final client = ApiClient(
-          ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+          ApiClientConfig.test(
+            baseUrl: 'https://x.test',
+            adapter: adapter,
+            offlineQueue: OfflineQueueInterceptor(store: store),
+          ),
         );
-        await OfflineQueueReplayer(store: store, client: client).replay();
+        await OfflineSyncManager(client: client).replay();
 
         expect(
           lengthDuringSend,
@@ -145,9 +151,13 @@ void main() {
         lengthDuringSend = await store.length;
       });
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        ApiClientConfig.test(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
-      await OfflineQueueReplayer(store: store, client: client).replay();
+      await OfflineSyncManager(client: client).replay();
 
       expect(
         lengthDuringSend,
@@ -163,9 +173,13 @@ void main() {
       await store.enqueue(_req('create', safety: ReplaySafety.atMostOnce));
       final adapter = _CrashingAdapter();
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        ApiClientConfig.test(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
-      final replayer = OfflineQueueReplayer(store: store, client: client);
+      final replayer = OfflineSyncManager(client: client);
 
       // First pass: the send fails transiently. atLeastOnce would re-enqueue;
       // atMostOnce accepts the loss rather than risking a second create, and
@@ -190,12 +204,12 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://x.test',
             adapter: _CrashingAdapter(),
+            offlineQueue: OfflineQueueInterceptor(store: store),
           ),
         );
         final abandoned = <String>[];
 
-        await OfflineQueueReplayer(
-          store: store,
+        await OfflineSyncManager(
           client: client,
           onDeadLetter: (req, err) => abandoned.add(req.id),
         ).replay();
@@ -217,13 +231,11 @@ void main() {
         ApiClientConfig.test(
           baseUrl: 'https://x.test',
           adapter: _CrashingAdapter(),
+          offlineQueue: OfflineQueueInterceptor(store: store),
         ),
       );
 
-      final report = await OfflineQueueReplayer(
-        store: store,
-        client: client,
-      ).replay();
+      final report = await OfflineSyncManager(client: client).replay();
 
       expect(report.reEnqueued, 1);
       expect(await store.length, 1);
@@ -234,13 +246,14 @@ void main() {
       await store.enqueue(_req('create', safety: ReplaySafety.atMostOnce));
       final adapter = _OkAdapter();
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        ApiClientConfig.test(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
 
-      final report = await OfflineQueueReplayer(
-        store: store,
-        client: client,
-      ).replay();
+      final report = await OfflineSyncManager(client: client).replay();
 
       expect(report.succeeded, 1);
       expect(adapter.seen, hasLength(1));
@@ -257,13 +270,11 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://x.test',
             adapter: _CrashingAdapter(),
+            offlineQueue: OfflineQueueInterceptor(store: store),
           ),
         );
 
-        final report = await OfflineQueueReplayer(
-          store: store,
-          client: client,
-        ).replay();
+        final report = await OfflineSyncManager(client: client).replay();
 
         // The create is dead-lettered and dropped; the update survives for a
         // later pass.

@@ -32,9 +32,9 @@ ApiClient buildSyncClient(
   ),
 );
 
+/// Sync for [client]'s offline queue (built by [buildSyncClient]).
 OfflineSyncManager buildSync(
-  ApiClient client,
-  OfflineQueueStore store, {
+  ApiClient client, {
   Stream<bool>? onlineStream,
   required void Function(String line) log,
 }) {
@@ -45,13 +45,10 @@ OfflineSyncManager buildSync(
   }
 
   return OfflineSyncManager(
-    replayer: OfflineQueueReplayer(
-      store: store,
-      client: client,
-      haltOnFailure: true, // never send an item ahead of its order
-      onOutcome: (request, outcome) =>
-          log('upload ${request.method} ${request.endpoint} ${outcome.name}'),
-    ),
+    client: client,
+    haltOnFailure: true, // never send an item ahead of its order
+    onOutcome: (request, outcome) =>
+        log('upload ${request.method} ${request.endpoint} ${outcome.name}'),
     onlineStream: onlineStream,
     replayOnStart: onlineStream != null,
     fetchSteps: [() => fetch('users/1'), () => fetch('todos/1')],

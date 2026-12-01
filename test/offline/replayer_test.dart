@@ -4,6 +4,7 @@ import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart' hide within;
 
 import '../support/liveness.dart';
+import '../support/offline.dart';
 
 Uint8List _b(String s) => Uint8List.fromList(utf8.encode(s));
 
@@ -20,7 +21,7 @@ class _ThrowOnEnqueueStore implements OfflineQueueStore {
   }
 
   @override
-  Future<List<QueuedRequest>> drain() async => List.of(_initial);
+  Future<List<QueuedRequest>> peekAll() async => List.of(_initial);
   @override
   Future<void> remove(String id) async {}
   @override
@@ -34,12 +35,16 @@ AdapterResponse _json(int statusCode, Object? body) => AdapterResponse(
   bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode(body))),
 );
 
-ApiClient _client(MockAdapter mock) => ApiClient(
-  ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+ApiClient _client(MockAdapter mock, OfflineQueueStore store) => ApiClient(
+  ApiClientConfig.test(
+    baseUrl: 'https://api.example.com',
+    adapter: mock,
+    offlineQueue: OfflineQueueInterceptor(store: store),
+  ),
 );
 
 void main() {
-  test('pendingCount reads either store shape without draining it', () async {
+  test('pendingCount peeks the store without removing anything', () async {
     final peekable = InMemoryOfflineQueueStore();
     await peekable.enqueue(
       QueuedRequest(
@@ -50,16 +55,20 @@ void main() {
         createdAt: DateTime(2024),
       ),
     );
-    final client = _client(MockAdapter());
     expect(
-      await OfflineQueueReplayer(store: peekable, client: client).pendingCount,
+      await OfflineSyncManager(
+        client: _client(MockAdapter(), peekable),
+      ).pendingCount,
       1,
     );
-    expect(await peekable.length, 1);
+    expect(await peekable.length, 1, reason: 'counting does not remove');
 
-    final drainOnly = _ThrowOnEnqueueStore(const []);
+    // A store that cannot read a record back counts it as not pending.
+    final unreadable = _ThrowOnEnqueueStore(const []);
     expect(
-      await OfflineQueueReplayer(store: drainOnly, client: client).pendingCount,
+      await OfflineSyncManager(
+        client: _client(MockAdapter(), unreadable),
+      ).pendingCount,
       0,
     );
   });
@@ -126,10 +135,11 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
+            offlineQueue: OfflineQueueInterceptor(store: store),
           ),
         );
         final report = await within(
-          OfflineQueueReplayer(store: store, client: client).replay(),
+          OfflineSyncManager(client: client).replay(),
         );
 
         expect(report.total, 3);
@@ -186,9 +196,13 @@ void main() {
         );
       });
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
-      await within(OfflineQueueReplayer(store: store, client: client).replay());
+      await within(OfflineSyncManager(client: client).replay());
       expect(order, ['/a', '/b', '/c'], reason: 'FIFO by createdAt');
     });
 
@@ -218,16 +232,13 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
+            offlineQueue: OfflineQueueInterceptor(store: store),
           ),
         );
 
         // maxAttempts=2: attempts becomes 2 (>=2) => dead-lettered, NOT re-queued.
         final report = await within(
-          OfflineQueueReplayer(
-            store: store,
-            client: client,
-            maxAttempts: 2,
-          ).replay(),
+          OfflineSyncManager(client: client, maxAttempts: 2).replay(),
         );
         expect(report.deadLettered, 1);
         expect(report.reEnqueued, 0);
@@ -253,21 +264,19 @@ void main() {
         (_) async => throw const NetworkError('offline'),
       );
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
-      final replayer = OfflineQueueReplayer(
-        store: store,
-        client: client,
-        maxAttempts: 5,
-      );
+      final replayer = OfflineSyncManager(client: client, maxAttempts: 5);
 
       await within(replayer.replay());
-      final after1 = await store.drain();
+      final after1 = await store.peekAll();
       expect(after1.single.attempts, 1);
-      // put it back for a second pass
-      await store.enqueue(after1.single);
       await within(replayer.replay());
-      final after2 = await store.drain();
+      final after2 = await store.peekAll();
       expect(after2.single.attempts, 2, reason: 'attempts are monotone');
     });
 
@@ -303,10 +312,11 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
+            offlineQueue: OfflineQueueInterceptor(store: store),
           ),
         );
         final report = await within(
-          OfflineQueueReplayer(store: store, client: client).replay(),
+          OfflineSyncManager(client: client).replay(),
         );
         expect(report.total, 2);
         expect(report.deadLettered, 2);
@@ -319,7 +329,7 @@ void main() {
     );
   });
 
-  group('OfflineQueueReplayer', () {
+  group('OfflineSyncManager replay', () {
     QueuedRequest queued(String id, {int attempts = 0}) => QueuedRequest(
       id: id,
       method: 'POST',
@@ -336,13 +346,14 @@ void main() {
       final mock = MockAdapter();
       mock.on('POST', '/sync', statusCode: 200, body: {'ok': true});
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
 
-      final report = await OfflineQueueReplayer(
-        store: store,
-        client: client,
-      ).replay();
+      final report = await OfflineSyncManager(client: client).replay();
       expect(report.succeeded, 1);
       expect(await store.length, 0);
     });
@@ -362,23 +373,23 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
+            offlineQueue: OfflineQueueInterceptor(store: store),
           ),
         );
 
-        final report = await OfflineQueueReplayer(
-          store: store,
+        final report = await OfflineSyncManager(
           client: client,
           maxAttempts: 5,
         ).replay();
         expect(report.reEnqueued, 1);
-        final remaining = await store.drain();
+        final remaining = await store.peekAll();
         expect(remaining.single.attempts, 1);
       },
     );
   });
 
-  group('OfflineQueueReplayer.compare override', () {
-    test('custom comparator reorders the drained batch', () async {
+  group('OfflineSyncManager.compare override', () {
+    test('custom comparator reorders the pending batch', () async {
       final store = InMemoryOfflineQueueStore();
       final seen = <String>[];
       final mock = MockAdapter();
@@ -401,9 +412,8 @@ void main() {
         );
       }
 
-      final replayer = OfflineQueueReplayer(
-        store: store,
-        client: _client(mock),
+      final replayer = OfflineSyncManager(
+        client: _client(mock, store),
         // Reverse-alphabetical by endpoint.
         compare: (x, y) => y.endpoint.compareTo(x.endpoint),
       );
@@ -414,7 +424,7 @@ void main() {
     });
   });
 
-  group('OfflineQueueReplayer — replay fidelity', () {
+  group('OfflineSyncManager — replay fidelity', () {
     test('replays with the persisted query parameters and base URL', () async {
       final store = InMemoryOfflineQueueStore();
       await store.enqueue(
@@ -433,13 +443,14 @@ void main() {
       final mock = MockAdapter();
       mock.on('POST', RegExp(r'/save$'), statusCode: 200, body: {'ok': true});
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
 
-      final report = await OfflineQueueReplayer(
-        store: store,
-        client: client,
-      ).replay();
+      final report = await OfflineSyncManager(client: client).replay();
 
       expect(report.succeeded, 1);
       final sent = mock.received.single;
@@ -463,13 +474,14 @@ void main() {
       final mock = MockAdapter();
       mock.on('QUERY', RegExp(r'/search$'), statusCode: 200, body: []);
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
 
-      final report = await OfflineQueueReplayer(
-        store: store,
-        client: client,
-      ).replay();
+      final report = await OfflineSyncManager(client: client).replay();
       expect(report.succeeded, 1);
       expect(mock.received.single.method, 'QUERY');
     });
@@ -504,13 +516,14 @@ void main() {
         (_) async => throw const NetworkError('offline'),
       );
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
 
-      final report = await OfflineQueueReplayer(
-        store: store,
-        client: client,
-      ).replay();
+      final report = await OfflineSyncManager(client: client).replay();
 
       expect(report.succeeded, 1);
       expect(report.reEnqueued, 1);
@@ -520,7 +533,7 @@ void main() {
     });
 
     test(
-      'concurrent replay() calls share a single pass (no double-send)',
+      'concurrent syncNow() calls share a single pass (no double-send)',
       () async {
         final store = InMemoryOfflineQueueStore();
         await store.enqueue(
@@ -548,9 +561,10 @@ void main() {
           ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
+            offlineQueue: OfflineQueueInterceptor(store: store),
           ),
         );
-        final replayer = OfflineQueueReplayer(store: store, client: client);
+        final replayer = OfflineSyncManager(client: client);
 
         final first = replayer.replay();
         final second = replayer.replay();
@@ -590,12 +604,15 @@ void main() {
         body: {'error': 'invalid'},
       );
       final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          offlineQueue: OfflineQueueInterceptor(store: store),
+        ),
       );
 
       final dropped = <(QueuedRequest, ApiException?)>[];
-      final report = await OfflineQueueReplayer(
-        store: store,
+      final report = await OfflineSyncManager(
         client: client,
         onDeadLetter: (req, err) => dropped.add((req, err)),
       ).replay();

@@ -16,6 +16,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import '../support/offline.dart';
+
 /// A transport with a flippable network, standing in for airplane mode.
 /// Records every request that actually reached "the server".
 class _FlakyServer implements HttpAdapter {
@@ -92,7 +94,7 @@ void main() {
 
         // --- back online: one replay pass delivers it exactly once ---
         server.online = true;
-        final replayer = OfflineQueueReplayer(store: queue, client: client);
+        final replayer = OfflineSyncManager(client: client);
         final report = await replayer.replay();
 
         expect(report.succeeded, 1);
@@ -134,8 +136,7 @@ void main() {
 
         // A replay attempted while STILL offline: every send fails transiently.
         final dropped = <String>[];
-        final report = await OfflineQueueReplayer(
-          store: queue,
+        final report = await OfflineSyncManager(
           client: client,
           onDeadLetter: (r, _) => dropped.add(r.method),
         ).replay();
@@ -151,7 +152,7 @@ void main() {
 
         // Reconnect: only the surviving PUT is delivered.
         server.online = true;
-        await OfflineQueueReplayer(store: queue, client: client).replay();
+        await OfflineSyncManager(client: client).replay();
         expect(server.accepted, hasLength(1));
         expect(server.accepted.single, startsWith('PUT'));
       },
@@ -163,9 +164,13 @@ void main() {
         final server = _FlakyServer();
         final queue = InMemoryOfflineQueueStore();
         final client = ApiClient(
-          ApiClientConfig(baseUrl: 'https://api.example.com', adapter: server),
+          ApiClientConfig(
+            baseUrl: 'https://api.example.com',
+            adapter: server,
+            offlineQueue: OfflineQueueInterceptor(store: queue),
+          ),
         );
-        final mutations = OfflineMutations(client: client, store: queue);
+        final mutations = OfflineMutations(client: client);
 
         // Local optimistic state, as an app would hold it.
         final localTodos = <String>[];
@@ -186,7 +191,7 @@ void main() {
 
         // Still offline when the replay runs: the write is abandoned, and the
         // optimistic row must be rolled back rather than left lying about.
-        await mutations.buildReplayer().replay();
+        await OfflineSyncManager(client: client).replay();
 
         expect(await queue.length, 0);
         expect(
@@ -206,9 +211,13 @@ void main() {
         final server = _FlakyServer();
         final queue = InMemoryOfflineQueueStore();
         final client = ApiClient(
-          ApiClientConfig(baseUrl: 'https://api.example.com', adapter: server),
+          ApiClientConfig(
+            baseUrl: 'https://api.example.com',
+            adapter: server,
+            offlineQueue: OfflineQueueInterceptor(store: queue),
+          ),
         );
-        final mutations = OfflineMutations(client: client, store: queue);
+        final mutations = OfflineMutations(client: client);
         final localTodos = <String>[];
 
         await mutations.mutate<dynamic>(
@@ -224,7 +233,7 @@ void main() {
         );
 
         server.online = true;
-        await mutations.buildReplayer().replay();
+        await OfflineSyncManager(client: client).replay();
 
         expect(server.accepted, hasLength(1));
         expect(localTodos, ['renamed'], reason: 'a delivered write commits');
@@ -253,7 +262,7 @@ void main() {
       await client.put<dynamic>('todos/1', const {'title': 'x'});
       expect(await queue.length, 1);
 
-      final replayer = OfflineQueueReplayer(store: queue, client: client);
+      final replayer = OfflineSyncManager(client: client);
       await replayer.replay();
       expect(await queue.length, 1, reason: 'pass 1 must not duplicate');
       await replayer.replay();
@@ -287,7 +296,7 @@ void main() {
         expect(queue.length, completion(1));
         clock.flushMicrotasks();
 
-        OfflineQueueReplayer(store: queue, client: client).replay();
+        OfflineSyncManager(client: client).syncNow();
         clock.elapse(const Duration(minutes: 1));
         late List<QueuedRequest> left;
         queue.peekAll().then((v) => left = v);
@@ -312,7 +321,7 @@ void main() {
         await client.put<dynamic>('todos/1', const {'title': 'x'});
 
         // maxAttempts defaults to 3; three failing passes must exhaust it.
-        final replayer = OfflineQueueReplayer(store: queue, client: client);
+        final replayer = OfflineSyncManager(client: client);
         await replayer.replay();
         await replayer.replay();
         final third = await replayer.replay();
@@ -349,7 +358,7 @@ void main() {
           ),
         );
 
-        await OfflineQueueReplayer(store: queue, client: client).replay();
+        await OfflineSyncManager(client: client).replay();
 
         expect(server.accepted, hasLength(1));
         final sent = server.sentHeaders.single;
@@ -412,11 +421,16 @@ void main() {
           expect(modes['PUT'], ReplaySafety.atLeastOnce);
 
           // And it is still honoured on the replay after the restart.
+          // The restarted app builds its client on the reopened store.
           server.online = true;
-          final replayer = OfflineQueueReplayer(
-            store: reopened,
-            client: client,
+          final restarted = ApiClient(
+            ApiClientConfig(
+              baseUrl: 'https://api.example.com',
+              adapter: server,
+              offlineQueue: OfflineQueueInterceptor(store: reopened),
+            ),
           );
+          final replayer = OfflineSyncManager(client: restarted);
           final report = await replayer.replay();
           expect(report.succeeded, 2);
           expect(server.accepted, hasLength(2));

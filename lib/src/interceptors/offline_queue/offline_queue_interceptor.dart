@@ -10,6 +10,11 @@ import 'outbox.dart';
 /// Goes in the `ApiClientConfig.offlineQueue` slot, which runs it outside the
 /// circuit breaker and retry: it sees only a call's final error, so a write is
 /// queued at most once per call and never after a retry delivered it.
+///
+/// It is the only code that builds a [QueuedRequest], from the resolved
+/// request: the pinned base URL, the merged default and extra headers, and
+/// the configured credential header left out. `OfflineMutations` and
+/// `OfflineSyncManager` reach its [store] through `ApiClient.offlineQueue`.
 class OfflineQueueInterceptor extends Interceptor {
   OfflineQueueInterceptor({
     required this.store,
@@ -23,27 +28,34 @@ class OfflineQueueInterceptor extends Interceptor {
   final OfflineQueueStore store;
 
   /// Mutating methods eligible for queuing (compared case-insensitively).
+  /// `OfflineMutations.mutate` checks its own methods and is not filtered by
+  /// this.
   final Set<String> methods;
 
   /// Optional connectivity probe. When it reports online, errors are not
   /// queued (they are genuine failures, not offline conditions). When `null`,
   /// the request is always treated as offline on a network/timeout error.
+  /// Not consulted for an `OfflineMutations.mutate` write, which is queued on
+  /// any transient error.
   final Future<bool> Function()? isOnline;
 
-  /// Called after a request has been queued, with the stored record. Use it
-  /// to surface "saved offline, will sync" UI or to schedule an
-  /// `OfflineQueueReplayer.replay` pass when connectivity returns. Exceptions
+  /// Called after a request has been queued (including an
+  /// `OfflineMutations.mutate` write), with the stored record. Use it to
+  /// surface "saved offline, will sync" UI or to call
+  /// `OfflineSyncManager.syncNow` when connectivity returns. Exceptions
   /// it throws are swallowed so a listener bug cannot mask the original
   /// network error.
   final void Function(QueuedRequest request)? onQueued;
 
-  /// Optional per-request replay priority. Returns the [QueuedRequest.priority]
+  /// Optional per-request replay priority (a `mutate` write uses its own
+  /// `priority` instead). Returns the [QueuedRequest.priority]
   /// to store for [req]; higher replays first. Defaults to `0` for every
   /// request when `null`. Use it to prioritise, say, DELETEs over POSTs, or
   /// requests to a critical endpoint.
   final int Function(InterceptedRequest req)? priorityOf;
 
-  /// Optional per-request delivery guarantee. Returns the
+  /// Optional per-request delivery guarantee (a `mutate` write uses its own
+  /// `replaySafety` instead). Returns the
   /// [QueuedRequest.replaySafety] to store for [req]. Defaults to
   /// [ReplaySafety.atLeastOnce] for every request when `null`. Return
   /// [ReplaySafety.atMostOnce] for non-idempotent endpoints — a plain create
@@ -56,14 +68,20 @@ class OfflineQueueInterceptor extends Interceptor {
     InterceptedRequest req,
     ApiException error,
   ) async {
-    if (!methods.contains(req.method.toUpperCase())) return RejectResult(error);
+    // A `mutate` write is queued on any transient error: its own gate
+    // replaces [methods] and [isOnline].
+    final tag = mutateTagOf(req);
+    if (tag == null && !methods.contains(req.method.toUpperCase())) {
+      return RejectResult(error);
+    }
     if (!error.isTransient) return RejectResult(error);
-    // A replay or a mutate() send is queued by its caller, never here.
+    // A replay re-enqueues its own failures, never here.
     if (isOwnedByOutbox(req)) return RejectResult(error);
     // Never queueable (see captureWrite): skip the probe and callbacks.
     if (req.isMultipart) return RejectResult(error);
-    final online = isOnline == null ? false : await isOnline!();
-    if (online) return RejectResult(error);
+    if (tag == null && isOnline != null && await isOnline!()) {
+      return RejectResult(error);
+    }
     final queued = captureWrite(
       method: req.method,
       endpoint: req.endpoint,
@@ -74,10 +92,15 @@ class OfflineQueueInterceptor extends Interceptor {
       isMultipart: req.isMultipart,
       queryParameters: req.options.queryParameters,
       baseUrlOverride: req.options.baseUrlOverride,
-      priority: priorityOf?.call(req) ?? 0,
-      replaySafety: replaySafetyOf?.call(req) ?? ReplaySafety.atLeastOnce,
+      priority: tag?.priority ?? priorityOf?.call(req) ?? 0,
+      replaySafety:
+          tag?.replaySafety ??
+          replaySafetyOf?.call(req) ??
+          ReplaySafety.atLeastOnce,
     );
     if (queued == null) return RejectResult(error);
+    final rollback = tag?.rollback;
+    if (rollback != null) rollbacksOf(this)[queued.id] = rollback;
     // Never let a queueing failure mask the network error the caller needs to
     // see: if the store throws (e.g. a persistent store cannot JSON-encode
     // the body, or the disk write fails), the request is simply not queued
@@ -85,8 +108,10 @@ class OfflineQueueInterceptor extends Interceptor {
     try {
       await store.enqueue(queued);
     } catch (_) {
+      rollbacksOf(this).remove(queued.id);
       return RejectResult(error);
     }
+    tag?.queuedId = queued.id;
     if (onQueued != null) {
       try {
         onQueued!(queued);

@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/offline.dart';
+
 Uint8List _json(String s) => Uint8List.fromList(s.codeUnits);
 
 void main() {
@@ -205,10 +207,7 @@ void main() {
 
         // Back online: replay drains and re-issues through the client.
         online = true;
-        final report = await OfflineQueueReplayer(
-          store: store,
-          client: client,
-        ).replay();
+        final report = await OfflineSyncManager(client: client).replay();
         expect(report.succeeded, 1);
         expect(report.deadLettered, 0);
         expect(serverAccepted, 1, reason: 'queued write reached the server');
@@ -399,9 +398,8 @@ void main() {
 
         final res = await client.post<dynamic>('save', {'n': 1});
         expect(res, isA<Failure<dynamic>>());
-        final drained = await store.drain();
         expect(
-          drained,
+          await store.peekAll(),
           hasLength(1),
           reason: 'POST is unsafe -> not retried -> enqueued exactly once',
         );
