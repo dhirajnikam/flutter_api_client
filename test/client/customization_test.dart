@@ -114,5 +114,49 @@ void main() {
       expect(res.isSuccess, false);
       expect(res.statusCode, 204);
     });
+
+    test('a 2xx treated as failure keeps the body message', () async {
+      final mock = MockAdapter()
+        ..on('GET', RegExp(r'/x$'),
+            statusCode: 201, body: {'message': 'not yet'});
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          isSuccessStatus: (c) => c == 200,
+        ),
+      );
+      final res = await client.get<dynamic>('x');
+      expect(res.error, isA<HttpError>());
+      expect(res.error!.message, 'not yet',
+          reason: 'was the generic "HTTP 201" before the handler got the rule');
+    });
+
+    test('the default handler reads error messages with the configured codec',
+        () async {
+      final mock = MockAdapter()
+        ..on('GET', RegExp(r'/x$'), statusCode: 400, body: {
+          'data': {'message': 'bad'},
+        });
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          responseJsonCodec: const _EnvelopeCodec(),
+        ),
+      );
+      final res = await client.get<dynamic>('x');
+      expect(res.error!.message, 'bad');
+      expect((res.error! as HttpError).body, {'message': 'bad'});
+    });
   });
+}
+
+/// Unwraps a `{"data": …}` envelope.
+class _EnvelopeCodec implements ResponseJsonCodec {
+  const _EnvelopeCodec();
+  @override
+  Object? decode(String source) =>
+      (const DefaultResponseJsonCodec().decode(source)
+          as Map<String, dynamic>)['data'];
 }

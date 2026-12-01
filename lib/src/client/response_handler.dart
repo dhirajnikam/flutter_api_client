@@ -1,7 +1,6 @@
-import 'dart:convert';
-
 import '../core/serialization.dart';
 import '../http/http_adapter.dart';
+import 'response_decoder.dart';
 
 /// Pluggable response error message extractor.
 abstract class ResponseHandlerInterface {
@@ -9,21 +8,40 @@ abstract class ResponseHandlerInterface {
   String? handleResponse(AdapterResponse response);
 
   /// True if the body looks like HTML/plain text instead of JSON.
+  ///
+  /// No longer consulted by `ApiClient`: decode errors use the built-in check,
+  /// so a custom handler cannot change their wording.
+  @Deprecated(
+    'No longer called by ApiClient; implement handleResponse only. '
+    'To be removed from the interface in 2.0.0.',
+  )
   bool isHtmlOrTextResponse(String responseBody);
 }
 
 /// Default response handler that extracts a human-readable message from a
 /// JSON error envelope and detects HTML / plain-text bodies.
 class ResponseHandler implements ResponseHandlerInterface {
-  const ResponseHandler({this.charset = const Utf8Charset()});
+  const ResponseHandler({
+    this.charset = const Utf8Charset(),
+    this.jsonCodec = const DefaultResponseJsonCodec(),
+    this.isSuccessStatus,
+  });
 
   /// Decodes response bytes before message extraction. Malformed bytes
   /// degrade to a generic message rather than throwing.
   final Charset charset;
 
+  /// Parses the error body. `ApiClient` passes its `responseJsonCodec`.
+  final ResponseJsonCodec jsonCodec;
+
+  /// Which statuses count as success (no message). Defaults to
+  /// `200 <= code < 300`; `ApiClient` passes its `isSuccessStatus`.
+  final bool Function(int statusCode)? isSuccessStatus;
+
   @override
   String? handleResponse(AdapterResponse res) {
-    final isSuccess = res.statusCode >= 200 && res.statusCode < 300;
+    final isSuccess = isSuccessStatus?.call(res.statusCode) ??
+        (res.statusCode >= 200 && res.statusCode < 300);
     try {
       final body = charset.decode(res.bodyBytes);
 
@@ -35,7 +53,7 @@ class ResponseHandler implements ResponseHandlerInterface {
         return 'The server returned an invalid response. Please try again later.';
       }
       try {
-        final decoded = jsonDecode(body);
+        final decoded = jsonCodec.decode(body);
         if (isSuccess) return null;
         if (decoded is Map<String, dynamic>) {
           return _extractMessage(decoded['message'] ?? decoded['error']);
@@ -73,21 +91,5 @@ class ResponseHandler implements ResponseHandlerInterface {
   }
 
   @override
-  bool isHtmlOrTextResponse(String body) {
-    final t = body.trim();
-    if (t.isEmpty) return false;
-    // Case-insensitive prefix match so `<!doctype html>`, `<!DOCTYPE HTML ...>`
-    // and `<HTML>` are all classified as HTML. (HTML markup is case-insensitive
-    // and real servers emit mixed/lower case.)
-    final lower = t.toLowerCase();
-    if (lower.startsWith('<!doctype html') ||
-        lower.startsWith('<html') ||
-        (lower.contains('<head>') && lower.contains('<body>'))) {
-      return true;
-    }
-    if (t.length < 5 && !t.startsWith('{') && !t.startsWith('[')) {
-      return true;
-    }
-    return false;
-  }
+  bool isHtmlOrTextResponse(String body) => looksLikeHtmlOrText(body);
 }

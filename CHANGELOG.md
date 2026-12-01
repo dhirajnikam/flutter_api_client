@@ -4,6 +4,19 @@
 
 * `OfflineQueueReplayer.pendingCount`: how many queued requests the next pass
   would try.
+* `ResponseHandler` takes optional `jsonCodec` and `isSuccessStatus`;
+  `ApiClient` passes its config values to the default handler.
+
+### Changed
+
+* Replays and `mutate` sends are no longer marked with the internal
+  `x-fac-offline-replay` request header. Caller-supplied `x-fac-*` headers are
+  still never sent or persisted.
+
+### Deprecated
+
+* `ResponseHandlerInterface.isHtmlOrTextResponse`: no longer called by
+  `ApiClient`. To be removed from the interface in 2.0.0.
 
 ### Fixed
 
@@ -13,12 +26,15 @@
   `onQueued` does not fire for it.
 * `mutate` rejects an unsupported method before running `apply`, and a queued
   mutation keeps the request's `extraHeaders`, like an intercepted write.
-
-### Changed
-
-* Replays and `mutate` sends are no longer marked with the internal
-  `x-fac-offline-replay` request header. Caller-supplied `x-fac-*` headers are
-  still never sent or persisted.
+* With a custom `isSuccessStatus` that treats a 2xx as a failure, the default
+  `ResponseHandler` now applies its usual failure messages (the body's
+  `message` / `error`, "Server returned an empty response", "An unknown error
+  occurred.", …) instead of a generic `HTTP <status>`.
+* The default `ResponseHandler` reads error bodies with the configured
+  `responseJsonCodec` instead of `jsonDecode`, so a codec that unwraps an
+  envelope also changes where the error message is found.
+* The "received text/html" parse-error wording no longer depends on a custom
+  handler's `isHtmlOrTextResponse`.
 
 ## 1.11.0
 
