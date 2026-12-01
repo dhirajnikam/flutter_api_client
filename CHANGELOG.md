@@ -1,5 +1,9 @@
 ## 2.0.0 (unreleased)
 
+Upgrading from 1.x: see [MIGRATION.md](MIGRATION.md). `dart fix --apply`
+makes the renames (the package ships `lib/fix_data.yaml`); the guide covers
+the rest, including the silent changes.
+
 ### Breaking
 
 * The SDK floor is Dart 3.12 / Flutter 3.44.5 (`sdk: ^3.12.0`,
