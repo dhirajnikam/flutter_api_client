@@ -224,12 +224,14 @@ void main() {
         ),
       );
       final q = (await store.peekAll()).single;
-      expect(q.headers['x-tenant'], 'a');
-      expect(q.headers['x-extra'], 'b');
-      final internal = q.headers.keys.where(
-        (k) => k.toLowerCase().startsWith('x-fac'),
-      );
-      expect(internal, isEmpty);
+      // The resolved headers: the client's defaults plus the caller's.
+      expect(q.headers, {
+        'Accept': 'application/json',
+        'Accept-Language': 'en',
+        'Content-Type': 'application/json',
+        'x-extra': 'b',
+        'x-tenant': 'a',
+      });
     });
 
     test('rejects an unsupported method before applying', () async {

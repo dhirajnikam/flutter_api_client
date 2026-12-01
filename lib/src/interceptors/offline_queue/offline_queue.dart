@@ -92,8 +92,8 @@ class QueuedRequest {
   final String? baseUrlOverride;
 
   /// Replay priority; higher values replay first (default `0`). Ties break on
-  /// [createdAt] then [id]. Override ordering wholesale with a comparator on the
-  /// replayer if priority alone is not enough.
+  /// [createdAt] then [id]. Override ordering wholesale with
+  /// `OfflineSyncManager.compare` if priority alone is not enough.
   final int priority;
 
   /// Delivery guarantee when a replay pass is interrupted mid-send. Defaults
