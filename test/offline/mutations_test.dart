@@ -161,7 +161,7 @@ void main() {
         interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
       ));
       // Not const: a const instance would be shared anyway.
-      final options = RequestOptions(headers: {'x-n': '${1}'});
+      final options = RequestOptions(headers: Map.of({'x-n': '1'}));
 
       await OfflineMutations(client: client, store: mutationStore)
           .mutate<dynamic>('POST', 'todos', const {'t': 1}, options: options);
