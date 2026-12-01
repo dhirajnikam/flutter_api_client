@@ -33,10 +33,10 @@ class GraphQLErrorExample {
 
   /// Serializes to the GraphQL `errors[]` entry shape.
   Map<String, Object?> toJson() => {
-        'message': message,
-        if (path != null) 'path': path,
-        if (extensions != null) 'extensions': extensions,
-      };
+    'message': message,
+    if (path != null) 'path': path,
+    if (extensions != null) 'extensions': extensions,
+  };
 }
 
 /// A single GraphQL operation declaration in an `ApiSpec`.
@@ -152,19 +152,18 @@ class GraphQLSection {
     Object? responseExample,
     Schema? responseSchema,
     List<GraphQLErrorExample> errors = const [],
-  }) =>
-      operation(
-        name,
-        kind: GraphQLOperationKind.query,
-        document: document,
-        description: description,
-        tag: tag,
-        auth: auth,
-        variables: variables,
-        responseExample: responseExample,
-        responseSchema: responseSchema,
-        errors: errors,
-      );
+  }) => operation(
+    name,
+    kind: GraphQLOperationKind.query,
+    document: document,
+    description: description,
+    tag: tag,
+    auth: auth,
+    variables: variables,
+    responseExample: responseExample,
+    responseSchema: responseSchema,
+    errors: errors,
+  );
 
   /// Declares a [GraphQLOperationKind.mutation] operation; see [operation].
   void mutation(
@@ -177,17 +176,16 @@ class GraphQLSection {
     Object? responseExample,
     Schema? responseSchema,
     List<GraphQLErrorExample> errors = const [],
-  }) =>
-      operation(
-        name,
-        kind: GraphQLOperationKind.mutation,
-        document: document,
-        description: description,
-        tag: tag,
-        auth: auth,
-        variables: variables,
-        responseExample: responseExample,
-        responseSchema: responseSchema,
-        errors: errors,
-      );
+  }) => operation(
+    name,
+    kind: GraphQLOperationKind.mutation,
+    document: document,
+    description: description,
+    tag: tag,
+    auth: auth,
+    variables: variables,
+    responseExample: responseExample,
+    responseSchema: responseSchema,
+    errors: errors,
+  );
 }

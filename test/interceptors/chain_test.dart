@@ -15,20 +15,19 @@ InterceptedRequest _req({
   Map<String, String>? headers,
   RequestOptions options = const RequestOptions(),
   Object? data,
-}) =>
-    InterceptedRequest(
-      method: method,
-      endpoint: endpoint,
-      headers: headers ?? <String, String>{},
-      options: options,
-      data: data,
-    );
+}) => InterceptedRequest(
+  method: method,
+  endpoint: endpoint,
+  headers: headers ?? <String, String>{},
+  options: options,
+  data: data,
+);
 
 AdapterResponse _ok([String body = '"ok"', int code = 200]) => AdapterResponse(
-      statusCode: code,
-      headers: const {'content-type': 'application/json'},
-      bodyBytes: _b(body),
-    );
+  statusCode: code,
+  headers: const {'content-type': 'application/json'},
+  bodyBytes: _b(body),
+);
 
 /// A fully instrumented interceptor. Every hook appends `<label>:<hook>` to the
 /// shared [trace], so the exact call order across a stack is an asserted fact.
@@ -50,9 +49,9 @@ class _Probe extends Interceptor {
 
   final InterceptorResult Function(InterceptedRequest req)? onRequestResult;
   final InterceptorResult Function(InterceptedRequest req, AdapterResponse res)?
-      onResponseResult;
+  onResponseResult;
   final InterceptorResult Function(InterceptedRequest req, ApiException err)?
-      onErrorResult;
+  onErrorResult;
   final bool throwOnRequest;
   final bool throwOnError;
 
@@ -146,8 +145,7 @@ void main() {
   });
 
   group('Lifecycle — short-circuit on request (cache-style resolve)', () {
-    test(
-        'onRequest ResolveResult skips transport but runs FULL reversed '
+    test('onRequest ResolveResult skips transport but runs FULL reversed '
         'onResponse pass', () async {
       final trace = <String>[];
       var transportHits = 0;
@@ -158,8 +156,11 @@ void main() {
       // the cache (e.g. auth/logging) must still observe the served response.
       final chain = InterceptorChain([
         _Probe('A', trace),
-        _Probe('B', trace,
-            onRequestResult: (req) => ResolveResult(_ok('"cached"'))),
+        _Probe(
+          'B',
+          trace,
+          onRequestResult: (req) => ResolveResult(_ok('"cached"')),
+        ),
         _Probe('C', trace),
       ]);
 
@@ -181,8 +182,7 @@ void main() {
   });
 
   group('Lifecycle — restart on response (retry / refresh re-entry)', () {
-    test(
-        'ProceedResult from onResponse restarts the chain from the top with a '
+    test('ProceedResult from onResponse restarts the chain from the top with a '
         'fresh onRequest pass, carrying the mutated request', () async {
       final trace = <String>[];
       var pass = 0;
@@ -191,19 +191,27 @@ void main() {
       // on the second it resolves. We prove (a) a second full top->bottom
       // onRequest pass happens, and (b) the restart carries R's MUTATED request
       // (the marker survives), not the original.
-      final r = _Probe('R', trace, onResponseResult: (req, res) {
-        if (req.headers['x-restart'] == '1') return ResolveResult(res);
-        final next = req.copy();
-        next.headers['x-restart'] = '1';
-        return ProceedResult(next);
-      });
+      final r = _Probe(
+        'R',
+        trace,
+        onResponseResult: (req, res) {
+          if (req.headers['x-restart'] == '1') return ResolveResult(res);
+          final next = req.copy();
+          next.headers['x-restart'] = '1';
+          return ProceedResult(next);
+        },
+      );
       final chain = InterceptorChain([
         r,
-        _Probe('B', trace, onRequestResult: (req) {
-          // Observe whether the restart carried the mutation.
-          trace.add('B-sees-restart=${req.headers['x-restart'] ?? '0'}');
-          return ProceedResult(req);
-        }),
+        _Probe(
+          'B',
+          trace,
+          onRequestResult: (req) {
+            // Observe whether the restart carried the mutation.
+            trace.add('B-sees-restart=${req.headers['x-restart'] ?? '0'}');
+            return ProceedResult(req);
+          },
+        ),
       ]);
 
       final res = await chain.run(
@@ -226,30 +234,36 @@ void main() {
       ]);
     });
 
-    test('ProceedResult from onError restarts the chain (recover-by-retry)',
-        () async {
-      final trace = <String>[];
-      var pass = 0;
-      final recover = _Probe('REC', trace, onErrorResult: (req, err) {
-        if (req.headers['x-retried'] == '1') return RejectResult(err);
-        final next = req.copy();
-        next.headers['x-retried'] = '1';
-        return ProceedResult(next);
-      });
-      final chain = InterceptorChain([recover, _Probe('B', trace)]);
+    test(
+      'ProceedResult from onError restarts the chain (recover-by-retry)',
+      () async {
+        final trace = <String>[];
+        var pass = 0;
+        final recover = _Probe(
+          'REC',
+          trace,
+          onErrorResult: (req, err) {
+            if (req.headers['x-retried'] == '1') return RejectResult(err);
+            final next = req.copy();
+            next.headers['x-retried'] = '1';
+            return ProceedResult(next);
+          },
+        );
+        final chain = InterceptorChain([recover, _Probe('B', trace)]);
 
-      final res = await chain.run(
-        request: _req(),
-        transport: (req) async {
-          pass++;
-          if (pass == 1) throw const NetworkError('transient');
-          return _ok();
-        },
-      );
+        final res = await chain.run(
+          request: _req(),
+          transport: (req) async {
+            pass++;
+            if (pass == 1) throw const NetworkError('transient');
+            return _ok();
+          },
+        );
 
-      expect(res.statusCode, 200);
-      expect(pass, 2, reason: 'error recovery restarted the chain once');
-    });
+        expect(res.statusCode, 200);
+        expect(pass, 2, reason: 'error recovery restarted the chain once');
+      },
+    );
   });
 
   group('Lifecycle — depth bound (no infinite restart)', () {
@@ -258,8 +272,11 @@ void main() {
       var transportHits = 0;
       // A retry that never stops must be cut off, not loop forever.
       final chain = InterceptorChain([
-        _Probe('LOOP', trace,
-            onResponseResult: (req, res) => ProceedResult(req.copy())),
+        _Probe(
+          'LOOP',
+          trace,
+          onResponseResult: (req, res) => ProceedResult(req.copy()),
+        ),
       ]);
 
       await expectLater(
@@ -273,62 +290,62 @@ void main() {
         throwsA(isA<UnknownError>()),
       );
 
-      expect(transportHits, inInclusiveRange(2, 100),
-          reason: 'restarts happen, but only a bounded number of them');
+      expect(
+        transportHits,
+        inInclusiveRange(2, 100),
+        reason: 'restarts happen, but only a bounded number of them',
+      );
     });
   });
 
   group('Lifecycle — uniform error funnel', () {
-    test('a thrown onRequest is funneled into the reversed onError pass',
-        () async {
-      final trace = <String>[];
-      // B throws synchronously in onRequest. The chain must NOT propagate the
-      // raw throw past the transport boundary; it must wrap it and run onError
-      // bottom->top over the interceptors. Transport must never be reached.
-      var transportHits = 0;
-      final chain = InterceptorChain([
-        _Probe('A', trace),
-        _Probe('B', trace, throwOnRequest: true),
-        _Probe('C', trace),
-      ]);
+    test(
+      'a thrown onRequest is funneled into the reversed onError pass',
+      () async {
+        final trace = <String>[];
+        // B throws synchronously in onRequest. The chain must NOT propagate the
+        // raw throw past the transport boundary; it must wrap it and run onError
+        // bottom->top over the interceptors. Transport must never be reached.
+        var transportHits = 0;
+        final chain = InterceptorChain([
+          _Probe('A', trace),
+          _Probe('B', trace, throwOnRequest: true),
+          _Probe('C', trace),
+        ]);
 
-      await expectLater(
-        chain.run(
-          request: _req(),
-          transport: (r) async {
-            transportHits++;
-            return _ok();
-          },
-        ),
-        throwsA(isA<NetworkError>()),
-      );
+        await expectLater(
+          chain.run(
+            request: _req(),
+            transport: (r) async {
+              transportHits++;
+              return _ok();
+            },
+          ),
+          throwsA(isA<NetworkError>()),
+        );
 
-      expect(transportHits, 0);
-      // onRequest reached A and B (B threw); then the FULL reversed onError pass.
-      expect(trace, [
-        'A:req',
-        'B:req',
-        'C:err',
-        'B:err',
-        'A:err',
-      ]);
-    });
-
-    test('a non-ApiException thrown in transport is wrapped as UnknownError',
-        () async {
-      final trace = <String>[];
-      final chain = InterceptorChain([_Probe('A', trace)]);
-      await expectLater(
-        chain.run(
-          request: _req(),
-          transport: (r) async => throw const FormatException('raw'),
-        ),
-        throwsA(isA<UnknownError>()),
-      );
-    });
+        expect(transportHits, 0);
+        // onRequest reached A and B (B threw); then the FULL reversed onError pass.
+        expect(trace, ['A:req', 'B:req', 'C:err', 'B:err', 'A:err']);
+      },
+    );
 
     test(
-        'a throwing onError does not abort the pass; the loop continues and '
+      'a non-ApiException thrown in transport is wrapped as UnknownError',
+      () async {
+        final trace = <String>[];
+        final chain = InterceptorChain([_Probe('A', trace)]);
+        await expectLater(
+          chain.run(
+            request: _req(),
+            transport: (r) async => throw const FormatException('raw'),
+          ),
+          throwsA(isA<UnknownError>()),
+        );
+      },
+    );
+
+    test('a throwing onError does not abort the pass; the loop continues and '
         'the final un-recovered error is rethrown', () async {
       final trace = <String>[];
       // Bottom interceptor C throws inside onError. The chain must catch it,
@@ -349,18 +366,10 @@ void main() {
       );
 
       // Every interceptor's onError still ran despite C throwing.
-      expect(trace, [
-        'A:req',
-        'B:req',
-        'C:req',
-        'C:err',
-        'B:err',
-        'A:err',
-      ]);
+      expect(trace, ['A:req', 'B:req', 'C:req', 'C:err', 'B:err', 'A:err']);
     });
 
-    test(
-        'onError recovery (ResolveResult) re-runs the full reversed '
+    test('onError recovery (ResolveResult) re-runs the full reversed '
         'onResponse pass over the recovered response', () async {
       final trace = <String>[];
       // C recovers a NetworkError with a synthetic 200 (cache-on-error style).
@@ -368,8 +377,11 @@ void main() {
       final chain = InterceptorChain([
         _Probe('A', trace),
         _Probe('B', trace),
-        _Probe('C', trace,
-            onErrorResult: (req, err) => ResolveResult(_ok('"recovered"'))),
+        _Probe(
+          'C',
+          trace,
+          onErrorResult: (req, err) => ResolveResult(_ok('"recovered"')),
+        ),
       ]);
 
       final res = await chain.run(
@@ -396,17 +408,23 @@ void main() {
         ..onRequest('GET', '/flaky', (_) async {
           calls++;
           return AdapterResponse(
-              statusCode: 503, headers: const {}, bodyBytes: Uint8List(0));
+            statusCode: 503,
+            headers: const {},
+            bodyBytes: Uint8List(0),
+          );
         });
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: adapter,
-        interceptors: [
-          _Rebuilder(),
-          RetryInterceptor(
-              policy: RetryPolicy(maxAttempts: 2, baseDelay: Duration.zero)),
-        ],
-      ));
+      final client = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: adapter,
+          interceptors: [
+            _Rebuilder(),
+            RetryInterceptor(
+              policy: RetryPolicy(maxAttempts: 2, baseDelay: Duration.zero),
+            ),
+          ],
+        ),
+      );
 
       final res = await client.get<dynamic>('/flaky');
 
@@ -417,19 +435,22 @@ void main() {
     test('dedup releases its in-flight entry', () async {
       final adapter = MockAdapter()
         ..on('GET', '/a', statusCode: 200, body: {'ok': true});
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: adapter,
-        interceptors: [
-          DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-          _Rebuilder(),
-        ],
-      ));
+      final client = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: adapter,
+          interceptors: [
+            DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+            _Rebuilder(),
+          ],
+        ),
+      );
 
       await client.get<dynamic>('/a');
       // A leaked entry would make this wait out the whole waitTimeout.
-      final second =
-          await client.get<dynamic>('/a').timeout(const Duration(seconds: 1));
+      final second = await client
+          .get<dynamic>('/a')
+          .timeout(const Duration(seconds: 1));
 
       expect(second.isSuccess, isTrue);
       expect(adapter.received, hasLength(2));
@@ -440,12 +461,14 @@ void main() {
 class _Rebuilder extends Interceptor {
   @override
   Future<InterceptorResult> onRequest(InterceptedRequest req) async =>
-      ProceedResult(InterceptedRequest(
-        method: req.method,
-        endpoint: req.endpoint,
-        headers: {...req.headers},
-        options: req.options,
-        data: req.data,
-        isMultipart: req.isMultipart,
-      ));
+      ProceedResult(
+        InterceptedRequest(
+          method: req.method,
+          endpoint: req.endpoint,
+          headers: {...req.headers},
+          options: req.options,
+          data: req.data,
+          isMultipart: req.isMultipart,
+        ),
+      );
 }

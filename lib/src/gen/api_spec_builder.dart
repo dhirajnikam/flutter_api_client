@@ -32,16 +32,18 @@ Builder apiSpecTestBuilder(BuilderOptions options) => _ApiSpecTestBuilder();
 class _ApiSpecTestBuilder implements Builder {
   @override
   Map<String, List<String>> get buildExtensions => {
-        '.dart': ['.test.g.dart'],
-      };
+    '.dart': ['.test.g.dart'],
+  };
 
   @override
   Future<void> build(BuildStep buildStep) async {
     if (!await buildStep.resolver.isLibrary(buildStep.inputId)) return;
     final library = await buildStep.resolver.libraryFor(buildStep.inputId);
     final reader = LibraryReader(library);
-    const checker =
-        TypeChecker.typeNamed(ApiSpecEntry, inPackage: 'flutter_api_client');
+    const checker = TypeChecker.typeNamed(
+      ApiSpecEntry,
+      inPackage: 'flutter_api_client',
+    );
     final annotated = reader.annotatedWith(checker).toList();
     if (annotated.isEmpty) return;
 

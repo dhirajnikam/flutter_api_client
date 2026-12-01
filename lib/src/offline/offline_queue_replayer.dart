@@ -102,9 +102,9 @@ class OfflineQueueReplayer {
     this.neverSentMaxAge,
     this.haltOnFailure = false,
   }) : assert(
-          neverSentMaxAge == null || neverSentMaxAge >= Duration.zero,
-          'neverSentMaxAge must not be negative',
-        );
+         neverSentMaxAge == null || neverSentMaxAge >= Duration.zero,
+         'neverSentMaxAge must not be negative',
+       );
 
   final OfflineQueueStore store;
 
@@ -141,7 +141,7 @@ class OfflineQueueReplayer {
   /// uses it to commit or roll back local state ([OfflineMutations] wires this
   /// automatically). A throw aborts the remaining requests in the pass.
   final FutureOr<void> Function(QueuedRequest request, ReplayOutcome outcome)?
-      onOutcome;
+  onOutcome;
 
   /// When `true`, a pass stops at the first request that is put back for a
   /// later pass, so nothing ordered after it is sent ahead of it — use it when
@@ -244,7 +244,8 @@ class OfflineQueueReplayer {
       final neverSent = error?.neverSent ?? false;
       final next = neverSent ? request : request.withAttempt();
       final maxAge = neverSentMaxAge;
-      final expired = neverSent &&
+      final expired =
+          neverSent &&
           maxAge != null &&
           DateTime.now().difference(request.createdAt) >= maxAge;
       // Any other transient failure is ambiguous: the request may have reached
@@ -315,16 +316,16 @@ class OfflineQueueReplayer {
   // Owned by the outbox: this replayer re-enqueues a failure itself, so an
   // OfflineQueueInterceptor on [client] must not queue it again.
   Future<ApiResult<dynamic>> _send(QueuedRequest r) => client.request<dynamic>(
-        r.method,
-        r.endpoint,
-        data: sendableBody(r.method, r.body),
-        options: ownedByOutbox(
-          RequestOptions(
-            headers: r.headers,
-            queryParameters: r.queryParameters,
-            baseUrlOverride: r.baseUrlOverride,
-            includeToken: r.includeToken,
-          ),
-        ),
-      );
+    r.method,
+    r.endpoint,
+    data: sendableBody(r.method, r.body),
+    options: ownedByOutbox(
+      RequestOptions(
+        headers: r.headers,
+        queryParameters: r.queryParameters,
+        baseUrlOverride: r.baseUrlOverride,
+        includeToken: r.includeToken,
+      ),
+    ),
+  );
 }

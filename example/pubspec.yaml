@@ -3,7 +3,8 @@ description: Example app for flutter_api_client package.
 publish_to: 'none'
 
 environment:
-  sdk: ^3.9.2
+  sdk: ^3.12.0
+  flutter: ">=3.44.5"
 
 dependencies:
   connectivity_plus: ^7.3.2

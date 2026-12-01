@@ -6,12 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
 CacheEntry _entry(String key) => CacheEntry(
-      key: key,
-      statusCode: 200,
-      headers: const {},
-      bodyBytes: Uint8List.fromList('{}'.codeUnits),
-      savedAt: DateTime(2024),
-    );
+  key: key,
+  statusCode: 200,
+  headers: const {},
+  bodyBytes: Uint8List.fromList('{}'.codeUnits),
+  savedAt: DateTime(2024),
+);
 
 Uint8List _b(String s) => Uint8List.fromList(utf8.encode(s));
 
@@ -32,8 +32,10 @@ void main() {
       final store = MemoryCacheStore();
       await store.write(_entry('GET https://x.test/todos'));
       await store.write(_entry('GET https://x.test/users'));
-      expect((await store.keys()).toSet(),
-          {'GET https://x.test/todos', 'GET https://x.test/users'});
+      expect((await store.keys()).toSet(), {
+        'GET https://x.test/todos',
+        'GET https://x.test/users',
+      });
 
       await store.delete('GET https://x.test/todos');
       expect((await store.keys()).toSet(), {'GET https://x.test/users'});
@@ -50,12 +52,12 @@ void main() {
     // these stale: only the non-positive-TTL rule can, whatever the clock
     // resolution.
     CacheEntry notYetAged() => CacheEntry(
-          key: 'k',
-          statusCode: 200,
-          headers: const {},
-          bodyBytes: Uint8List(0),
-          savedAt: DateTime.now().add(const Duration(hours: 1)),
-        );
+      key: 'k',
+      statusCode: 200,
+      headers: const {},
+      bodyBytes: Uint8List(0),
+      savedAt: DateTime.now().add(const Duration(hours: 1)),
+    );
 
     test('a zero TTL is never fresh, even with no time elapsed', () {
       expect(notYetAged().isFresh(Duration.zero), isFalse);
@@ -91,14 +93,14 @@ void main() {
       final store = MemoryCacheStore(maxEntries: 2);
 
       Future<void> write(String key) => store.write(
-            CacheEntry(
-              key: key,
-              statusCode: 200,
-              headers: const {},
-              bodyBytes: Uint8List(0),
-              savedAt: DateTime.now(),
-            ),
-          );
+        CacheEntry(
+          key: key,
+          statusCode: 200,
+          headers: const {},
+          bodyBytes: Uint8List(0),
+          savedAt: DateTime.now(),
+        ),
+      );
 
       await write('a');
       await write('b');
@@ -166,30 +168,37 @@ void main() {
     test('a corrupt record reads as a miss and is deleted', () async {
       final box = await _openBox('corrupt');
       final store = HiveCacheStore(box);
-      await store.write(CacheEntry(
-        key: 'k',
-        statusCode: 200,
-        headers: const {},
-        bodyBytes: _b('x'),
-        savedAt: DateTime(2025),
-      ));
+      await store.write(
+        CacheEntry(
+          key: 'k',
+          statusCode: 200,
+          headers: const {},
+          bodyBytes: _b('x'),
+          savedAt: DateTime(2025),
+        ),
+      );
       await box.put(box.keys.single, 'not json at all {');
 
       expect(await store.read('k'), isNull);
-      expect(box.isEmpty, isTrue,
-          reason: 'corruption must not shadow future writes');
+      expect(
+        box.isEmpty,
+        isTrue,
+        reason: 'corruption must not shadow future writes',
+      );
     });
 
     test('stores an entry whose key is longer than Hive allows', () async {
       final store = HiveCacheStore(await _openBox('long_key'));
       final key = 'GET https://api.example.com/x\nx-long:${'a' * 400}';
-      await store.write(CacheEntry(
-        key: key,
-        statusCode: 200,
-        headers: const {},
-        bodyBytes: _b('body'),
-        savedAt: DateTime(2025),
-      ));
+      await store.write(
+        CacheEntry(
+          key: key,
+          statusCode: 200,
+          headers: const {},
+          bodyBytes: _b('body'),
+          savedAt: DateTime(2025),
+        ),
+      );
 
       expect((await store.read(key))?.bodyBytes, _b('body'));
       expect(await store.keys(), [key]);
@@ -200,12 +209,12 @@ void main() {
     test('maxEntries evicts the oldest savedAt first', () async {
       final store = HiveCacheStore(await _openBox('evict'), maxEntries: 2);
       CacheEntry entry(String key, DateTime savedAt) => CacheEntry(
-            key: key,
-            statusCode: 200,
-            headers: const {},
-            bodyBytes: _b('x'),
-            savedAt: savedAt,
-          );
+        key: key,
+        statusCode: 200,
+        headers: const {},
+        bodyBytes: _b('x'),
+        savedAt: savedAt,
+      );
 
       await store.write(entry('old', DateTime(2024)));
       await store.write(entry('mid', DateTime(2024, 6)));
@@ -216,53 +225,58 @@ void main() {
       expect(await store.read('new'), isNotNull);
     });
 
-    test('serves offline reads through CacheInterceptor across store handoff',
-        () async {
-      final store = HiveCacheStore(await _openBox('offline_reads'));
-      final mock = MockAdapter();
-      var networkCalls = 0;
-      mock.onRequest('GET', RegExp(r'/profile$'), (_) async {
-        networkCalls++;
-        return AdapterResponse(
-          statusCode: 200,
-          headers: const {'content-type': 'application/json'},
-          bodyBytes: _b('{"name":"dhiraj"}'),
-        );
-      });
+    test(
+      'serves offline reads through CacheInterceptor across store handoff',
+      () async {
+        final store = HiveCacheStore(await _openBox('offline_reads'));
+        final mock = MockAdapter();
+        var networkCalls = 0;
+        mock.onRequest('GET', RegExp(r'/profile$'), (_) async {
+          networkCalls++;
+          return AdapterResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'application/json'},
+            bodyBytes: _b('{"name":"dhiraj"}'),
+          );
+        });
 
-      ApiClient buildClient() => ApiClient(ApiClientConfig.test(
+        ApiClient buildClient() => ApiClient(
+          ApiClientConfig.test(
             baseUrl: 'https://api.example.com',
             adapter: mock,
             interceptors: [
               CacheInterceptor(
                 store: store,
-                defaultPolicy:
-                    CachePolicy.cacheFirst(ttl: const Duration(hours: 1)),
+                defaultPolicy: CachePolicy.cacheFirst(
+                  ttl: const Duration(hours: 1),
+                ),
               ),
             ],
-          ));
+          ),
+        );
 
-      final warm = await buildClient().get<dynamic>('profile');
-      expect(warm.isSuccess, true);
-      expect(networkCalls, 1);
+        final warm = await buildClient().get<dynamic>('profile');
+        expect(warm.isSuccess, true);
+        expect(networkCalls, 1);
 
-      // A fresh client (simulating an app restart) reuses the persisted
-      // entry without touching the network.
-      final restarted = await buildClient().get<dynamic>('profile');
-      expect(restarted.isSuccess, true);
-      expect(restarted.data, {'name': 'dhiraj'});
-      expect(networkCalls, 1, reason: 'served from the persistent cache');
-    });
+        // A fresh client (simulating an app restart) reuses the persisted
+        // entry without touching the network.
+        final restarted = await buildClient().get<dynamic>('profile');
+        expect(restarted.isSuccess, true);
+        expect(restarted.data, {'name': 'dhiraj'});
+        expect(networkCalls, 1, reason: 'served from the persistent cache');
+      },
+    );
   });
 
   group('MemoryCacheStore — byte bound', () {
     CacheEntry entry(String key, int bytes) => CacheEntry(
-          key: key,
-          statusCode: 200,
-          headers: const {},
-          bodyBytes: Uint8List(bytes),
-          savedAt: DateTime.now(),
-        );
+      key: key,
+      statusCode: 200,
+      headers: const {},
+      bodyBytes: Uint8List(bytes),
+      savedAt: DateTime.now(),
+    );
 
     test('evicts the LRU entry when total bytes exceed maxBytes', () async {
       final store = MemoryCacheStore(maxEntries: 100, maxBytes: 100);
@@ -272,11 +286,13 @@ void main() {
       expect(await store.read('b'), isNotNull);
     });
 
-    test('keeps a single oversized entry rather than emptying the cache',
-        () async {
-      final store = MemoryCacheStore(maxBytes: 10);
-      await store.write(entry('big', 1000));
-      expect(await store.read('big'), isNotNull);
-    });
+    test(
+      'keeps a single oversized entry rather than emptying the cache',
+      () async {
+        final store = MemoryCacheStore(maxBytes: 10);
+        await store.write(entry('big', 1000));
+        expect(await store.read('big'), isNotNull);
+      },
+    );
   });
 }

@@ -23,9 +23,7 @@ class CachePolicy implements CachePolicyInterface {
   final bool useEtag;
 
   /// Always hit the network, falling back to the cache on failure.
-  factory CachePolicy.networkFirst({
-    Duration ttl = _defaultTtl,
-  }) =>
+  factory CachePolicy.networkFirst({Duration ttl = _defaultTtl}) =>
       CachePolicy(mode: CacheMode.networkFirst, ttl: ttl);
 
   /// Serve a fresh cached entry without a network call; otherwise fetch.

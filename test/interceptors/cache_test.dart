@@ -10,14 +10,13 @@ InterceptedRequest _req({
   String endpoint = '/x',
   Map<String, String>? headers,
   Object? data,
-}) =>
-    InterceptedRequest(
-      method: method,
-      endpoint: endpoint,
-      headers: headers ?? <String, String>{},
-      options: const RequestOptions(),
-      data: data,
-    );
+}) => InterceptedRequest(
+  method: method,
+  endpoint: endpoint,
+  headers: headers ?? <String, String>{},
+  options: const RequestOptions(),
+  data: data,
+);
 
 /// Test cache store that exposes its single entry so tests can inspect /
 /// backdate `savedAt` without guessing the interceptor's internal key.
@@ -53,7 +52,7 @@ Future<void> _seed(
     req,
     AdapterResponse(
       statusCode: 200,
-      headers: {if (etag != null) 'etag': etag},
+      headers: {'etag': ?etag},
       bodyBytes: _b(body),
     ),
   );
@@ -69,14 +68,16 @@ Future<void> _seedThenStale(
 }) async {
   await _seed(interceptor, store, req, body: body, etag: etag);
   final e = store.only;
-  store.replaceOnly(CacheEntry(
-    key: e.key,
-    statusCode: e.statusCode,
-    headers: e.headers,
-    bodyBytes: e.bodyBytes,
-    savedAt: DateTime.now().subtract(const Duration(hours: 1)),
-    etag: e.etag,
-  ));
+  store.replaceOnly(
+    CacheEntry(
+      key: e.key,
+      statusCode: e.statusCode,
+      headers: e.headers,
+      bodyBytes: e.bodyBytes,
+      savedAt: DateTime.now().subtract(const Duration(hours: 1)),
+      etag: e.etag,
+    ),
+  );
 }
 
 /// Cache store wrapper that counts writes.
@@ -108,7 +109,10 @@ void main() {
       mock.onRequest('GET', RegExp(r'/data$'), (_) async {
         hits++;
         return AdapterResponse(
-            statusCode: 200, headers: const {}, bodyBytes: _b('{"n":$hits}'));
+          statusCode: 200,
+          headers: const {},
+          bodyBytes: _b('{"n":$hits}'),
+        );
       });
 
       final client = ApiClient(
@@ -194,7 +198,10 @@ void main() {
       mock.onRequest('GET', RegExp(r'/item$'), (_) async {
         hits++;
         return AdapterResponse(
-            statusCode: 200, headers: const {}, bodyBytes: _b('{"v":1}'));
+          statusCode: 200,
+          headers: const {},
+          bodyBytes: _b('{"v":1}'),
+        );
       });
 
       final store = MemoryCacheStore();
@@ -232,65 +239,67 @@ void main() {
       expect(res.headers['x-fac-cache-hit'], 'hit');
       expect(hits, 1);
     });
-    test('does not reuse cached entry across different authorization headers',
-        () async {
-      var hits = 0;
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/profile$'), (req) async {
-        hits++;
-        return AdapterResponse(
-          statusCode: 200,
-          headers: const {},
-          bodyBytes: _b('{"auth":"${req.headers['Authorization']}"}'),
+    test(
+      'does not reuse cached entry across different authorization headers',
+      () async {
+        var hits = 0;
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/profile$'), (req) async {
+          hits++;
+          return AdapterResponse(
+            statusCode: 200,
+            headers: const {},
+            bodyBytes: _b('{"auth":"${req.headers['Authorization']}"}'),
+          );
+        });
+
+        final store = MemoryCacheStore();
+        final cacheFirstClient = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              CacheInterceptor(
+                store: store,
+                defaultPolicy: CachePolicy.cacheFirst(),
+              ),
+            ],
+          ),
         );
-      });
 
-      final store = MemoryCacheStore();
-      final cacheFirstClient = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: store,
-              defaultPolicy: CachePolicy.cacheFirst(),
-            ),
-          ],
-        ),
-      );
+        final first = await cacheFirstClient.get<Map<String, dynamic>>(
+          'profile',
+          options: const RequestOptions(
+            headers: {'Authorization': 'Bearer user-a'},
+          ),
+        );
+        expect(first.isSuccess, true);
+        expect(hits, 1);
 
-      final first = await cacheFirstClient.get<Map<String, dynamic>>(
-        'profile',
-        options: const RequestOptions(
-          headers: {'Authorization': 'Bearer user-a'},
-        ),
-      );
-      expect(first.isSuccess, true);
-      expect(hits, 1);
+        final cacheOnlyClient = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              CacheInterceptor(
+                store: store,
+                defaultPolicy: CachePolicy.cacheOnly(),
+              ),
+            ],
+          ),
+        );
 
-      final cacheOnlyClient = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: store,
-              defaultPolicy: CachePolicy.cacheOnly(),
-            ),
-          ],
-        ),
-      );
+        final second = await cacheOnlyClient.get<dynamic>(
+          'profile',
+          options: const RequestOptions(
+            headers: {'Authorization': 'Bearer user-b'},
+          ),
+        );
 
-      final second = await cacheOnlyClient.get<dynamic>(
-        'profile',
-        options: const RequestOptions(
-          headers: {'Authorization': 'Bearer user-b'},
-        ),
-      );
-
-      expect(second.statusCode, 504);
-      expect(hits, 1);
-    });
+        expect(second.statusCode, 504);
+        expect(hits, 1);
+      },
+    );
   });
 
   group('CacheInterceptor — staleWhileRevalidate', () {
@@ -300,7 +309,10 @@ void main() {
       mock.onRequest('GET', RegExp(r'/swr$'), (_) async {
         hits++;
         return AdapterResponse(
-            statusCode: 200, headers: const {}, bodyBytes: _b('{"n":$hits}'));
+          statusCode: 200,
+          headers: const {},
+          bodyBytes: _b('{"n":$hits}'),
+        );
       });
 
       final client = ApiClient(
@@ -330,48 +342,50 @@ void main() {
   });
 
   group('CacheInterceptor — ETag / 304', () {
-    test('sends If-None-Match on second request and serves cache on 304',
-        () async {
-      var hits = 0;
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/etag$'), (req) async {
-        hits++;
-        if (req.headers['If-None-Match'] == '"abc"') {
+    test(
+      'sends If-None-Match on second request and serves cache on 304',
+      () async {
+        var hits = 0;
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/etag$'), (req) async {
+          hits++;
+          if (req.headers['If-None-Match'] == '"abc"') {
+            return AdapterResponse(
+              statusCode: 304,
+              headers: const {},
+              bodyBytes: Uint8List(0),
+            );
+          }
           return AdapterResponse(
-            statusCode: 304,
-            headers: const {},
-            bodyBytes: Uint8List(0),
+            statusCode: 200,
+            headers: const {'etag': '"abc"'},
+            bodyBytes: _b('{"v":1}'),
           );
-        }
-        return AdapterResponse(
-          statusCode: 200,
-          headers: const {'etag': '"abc"'},
-          bodyBytes: _b('{"v":1}'),
+        });
+
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              CacheInterceptor(
+                store: MemoryCacheStore(),
+                defaultPolicy: CachePolicy.networkFirst(),
+              ),
+            ],
+          ),
         );
-      });
 
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: mock,
-          interceptors: [
-            CacheInterceptor(
-              store: MemoryCacheStore(),
-              defaultPolicy: CachePolicy.networkFirst(),
-            ),
-          ],
-        ),
-      );
+        final r1 = await client.get<dynamic>('etag');
+        expect(r1.isSuccess, true);
+        expect(hits, 1);
 
-      final r1 = await client.get<dynamic>('etag');
-      expect(r1.isSuccess, true);
-      expect(hits, 1);
-
-      final r2 = await client.get<dynamic>('etag');
-      expect(r2.isSuccess, true);
-      expect(hits, 2);
-      expect(r2.headers['x-fac-cache-hit'], 'hit');
-    });
+        final r2 = await client.get<dynamic>('etag');
+        expect(r2.isSuccess, true);
+        expect(hits, 2);
+        expect(r2.headers['x-fac-cache-hit'], 'hit');
+      },
+    );
   });
 
   group('CacheInterceptor — 304 refreshes savedAt', () {
@@ -402,8 +416,11 @@ void main() {
       // A subsequent cacheFirst request must now be a fresh hit
       // (ResolveResult) instead of revalidating (ProceedResult).
       final next = await interceptor.onRequest(_req());
-      expect(next, isA<ResolveResult>(),
-          reason: '304 must refresh savedAt so the entry is fresh again');
+      expect(
+        next,
+        isA<ResolveResult>(),
+        reason: '304 must refresh savedAt so the entry is fresh again',
+      );
     });
   });
 
@@ -412,8 +429,9 @@ void main() {
       final store = _RecordingCacheStore();
       final interceptor = CacheInterceptor(
         store: store,
-        defaultPolicy:
-            CachePolicy.staleWhileRevalidate(const Duration(seconds: 1)),
+        defaultPolicy: CachePolicy.staleWhileRevalidate(
+          const Duration(seconds: 1),
+        ),
       );
       await _seedThenStale(interceptor, store, _req(), body: 'stale');
 
@@ -435,21 +453,23 @@ void main() {
       expect(r, isA<ResolveResult>());
     });
 
-    test('cacheOnly never lands here; non-transient error passes through',
-        () async {
-      final store = _RecordingCacheStore();
-      final interceptor = CacheInterceptor(
-        store: store,
-        defaultPolicy: CachePolicy.networkFirst(),
-      );
-      await _seed(interceptor, store, _req(), body: 'x');
-      // An HttpError (server reached) must NOT be masked by the cache.
-      final r = await interceptor.onError(
-        _req(),
-        const HttpError('boom', statusCode: 500),
-      );
-      expect(r, isA<RejectResult>());
-    });
+    test(
+      'cacheOnly never lands here; non-transient error passes through',
+      () async {
+        final store = _RecordingCacheStore();
+        final interceptor = CacheInterceptor(
+          store: store,
+          defaultPolicy: CachePolicy.networkFirst(),
+        );
+        await _seed(interceptor, store, _req(), body: 'x');
+        // An HttpError (server reached) must NOT be masked by the cache.
+        final r = await interceptor.onError(
+          _req(),
+          const HttpError('boom', statusCode: 500),
+        );
+        expect(r, isA<RejectResult>());
+      },
+    );
   });
 
   group('CacheInterceptor — TTL measured from origin fetch', () {
@@ -457,161 +477,186 @@ void main() {
       final store = _CountingCacheStore();
       final mock = MockAdapter();
       mock.on('GET', RegExp(r'/config$'), statusCode: 200, body: {'v': 1});
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [
-          CacheInterceptor(
-            store: store,
-            defaultPolicy: CachePolicy.cacheFirst(),
-          ),
-        ],
-      ));
+      final client = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          interceptors: [
+            CacheInterceptor(
+              store: store,
+              defaultPolicy: CachePolicy.cacheFirst(),
+            ),
+          ],
+        ),
+      );
 
       await client.get<dynamic>('config');
       expect(store.writes, 1);
 
       final second = await client.get<dynamic>('config');
       expect(second.isSuccess, true);
-      expect(mock.received, hasLength(1),
-          reason: 'second call must be served from cache');
-      expect(store.writes, 1,
-          reason: 'a hit must not refresh savedAt (sliding TTL)');
-    });
-
-    test('a 304 whose entry was evicted mid-flight re-fetches the full body',
-        () async {
-      final store = _CountingCacheStore();
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/doc$'), (req) async {
-        final conditional =
-            req.headers.keys.any((k) => k.toLowerCase() == 'if-none-match');
-        if (conditional) {
-          // The entry is evicted while the conditional request is in flight.
-          await store.clear();
-          return AdapterResponse(
-            statusCode: 304,
-            headers: const {},
-            bodyBytes: Uint8List(0),
-          );
-        }
-        return AdapterResponse(
-          statusCode: 200,
-          headers: const {
-            'content-type': 'application/json',
-            'etag': '"v1"',
-          },
-          bodyBytes: _b('{"doc":true}'),
-        );
-      });
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [
-          CacheInterceptor(
-            store: store,
-            defaultPolicy: CachePolicy.cacheFirst(ttl: Duration.zero),
-          ),
-        ],
-      ));
-
-      final first = await client.get<dynamic>('doc');
-      expect(first.isSuccess, true);
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-
-      final second = await client.get<dynamic>('doc');
-      expect(second.isSuccess, true,
-          reason: 'a bare 304 with no cache entry must re-fetch, not fail');
-      expect(second.statusCode, 200);
-      // initial + conditional (304) + unconditional re-fetch
-      expect(mock.received, hasLength(3));
-      final refetch = mock.received.last;
       expect(
-        refetch.headers.keys.any((k) => k.toLowerCase() == 'if-none-match'),
-        isFalse,
-        reason: 're-fetch must drop the stale validator',
+        mock.received,
+        hasLength(1),
+        reason: 'second call must be served from cache',
+      );
+      expect(
+        store.writes,
+        1,
+        reason: 'a hit must not refresh savedAt (sliding TTL)',
       );
     });
 
-    test('capitalised ETag response header still enables revalidation',
-        () async {
-      final store = _CountingCacheStore();
-      var conditionalSeen = false;
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/tagged$'), (req) async {
-        final inm = req.headers.entries
-            .where((e) => e.key.toLowerCase() == 'if-none-match')
-            .map((e) => e.value)
-            .firstOrNull;
-        if (inm == '"v1"') {
-          conditionalSeen = true;
-          return AdapterResponse(
-            statusCode: 304,
-            headers: const {},
-            bodyBytes: Uint8List(0),
+    test(
+      'a 304 whose entry was evicted mid-flight re-fetches the full body',
+      () async {
+        final store = _CountingCacheStore();
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/doc$'), (req) async {
+          final conditional = req.headers.keys.any(
+            (k) => k.toLowerCase() == 'if-none-match',
           );
-        }
-        return AdapterResponse(
-          statusCode: 200,
-          headers: const {
-            'content-type': 'application/json',
-            'ETag': '"v1"',
-          },
-          bodyBytes: _b('{"tagged":1}'),
+          if (conditional) {
+            // The entry is evicted while the conditional request is in flight.
+            await store.clear();
+            return AdapterResponse(
+              statusCode: 304,
+              headers: const {},
+              bodyBytes: Uint8List(0),
+            );
+          }
+          return AdapterResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'application/json', 'etag': '"v1"'},
+            bodyBytes: _b('{"doc":true}'),
+          );
+        });
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              CacheInterceptor(
+                store: store,
+                defaultPolicy: CachePolicy.cacheFirst(ttl: Duration.zero),
+              ),
+            ],
+          ),
         );
-      });
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [
-          CacheInterceptor(
-            store: store,
-            defaultPolicy: CachePolicy.cacheFirst(ttl: Duration.zero),
+
+        final first = await client.get<dynamic>('doc');
+        expect(first.isSuccess, true);
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+
+        final second = await client.get<dynamic>('doc');
+        expect(
+          second.isSuccess,
+          true,
+          reason: 'a bare 304 with no cache entry must re-fetch, not fail',
+        );
+        expect(second.statusCode, 200);
+        // initial + conditional (304) + unconditional re-fetch
+        expect(mock.received, hasLength(3));
+        final refetch = mock.received.last;
+        expect(
+          refetch.headers.keys.any((k) => k.toLowerCase() == 'if-none-match'),
+          isFalse,
+          reason: 're-fetch must drop the stale validator',
+        );
+      },
+    );
+
+    test(
+      'capitalised ETag response header still enables revalidation',
+      () async {
+        final store = _CountingCacheStore();
+        var conditionalSeen = false;
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/tagged$'), (req) async {
+          final inm = req.headers.entries
+              .where((e) => e.key.toLowerCase() == 'if-none-match')
+              .map((e) => e.value)
+              .firstOrNull;
+          if (inm == '"v1"') {
+            conditionalSeen = true;
+            return AdapterResponse(
+              statusCode: 304,
+              headers: const {},
+              bodyBytes: Uint8List(0),
+            );
+          }
+          return AdapterResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'application/json', 'ETag': '"v1"'},
+            bodyBytes: _b('{"tagged":1}'),
+          );
+        });
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              CacheInterceptor(
+                store: store,
+                defaultPolicy: CachePolicy.cacheFirst(ttl: Duration.zero),
+              ),
+            ],
           ),
-        ],
-      ));
+        );
 
-      await client.get<dynamic>('tagged');
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-      final second = await client.get<dynamic>('tagged');
+        await client.get<dynamic>('tagged');
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        final second = await client.get<dynamic>('tagged');
 
-      expect(conditionalSeen, isTrue,
-          reason: 'the ETag stored from a capitalised header must be sent '
-              'back as If-None-Match');
-      expect(second.isSuccess, true);
-      expect(second.statusCode, 200, reason: '304 serves the cached body');
-    });
+        expect(
+          conditionalSeen,
+          isTrue,
+          reason:
+              'the ETag stored from a capitalised header must be sent '
+              'back as If-None-Match',
+        );
+        expect(second.isSuccess, true);
+        expect(second.statusCode, 200, reason: '304 serves the cached body');
+      },
+    );
 
-    test('a cacheOnly miss fails fast instead of being retried with backoff',
-        () async {
-      final mock = MockAdapter();
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [
-          RetryInterceptor(
-            policy: RetryPolicy(
-              baseDelay: const Duration(seconds: 10),
-              useJitter: false,
-            ),
+    test(
+      'a cacheOnly miss fails fast instead of being retried with backoff',
+      () async {
+        final mock = MockAdapter();
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              RetryInterceptor(
+                policy: RetryPolicy(
+                  baseDelay: const Duration(seconds: 10),
+                  useJitter: false,
+                ),
+              ),
+              CacheInterceptor(store: _CountingCacheStore()),
+            ],
           ),
-          CacheInterceptor(store: _CountingCacheStore()),
-        ],
-      ));
+        );
 
-      final sw = Stopwatch()..start();
-      final result = await client.get<dynamic>(
-        'missing',
-        options: RequestOptions(cachePolicy: CachePolicy.cacheOnly()),
-      );
-      sw.stop();
+        final sw = Stopwatch()..start();
+        final result = await client.get<dynamic>(
+          'missing',
+          options: RequestOptions(cachePolicy: CachePolicy.cacheOnly()),
+        );
+        sw.stop();
 
-      expect(result.isSuccess, false);
-      expect(result.statusCode, 504);
-      expect(mock.received, isEmpty, reason: 'cacheOnly never hits network');
-      expect(sw.elapsed, lessThan(const Duration(seconds: 2)),
-          reason: 'the synthetic 504 must not go through retry backoff');
-    });
+        expect(result.isSuccess, false);
+        expect(result.statusCode, 504);
+        expect(mock.received, isEmpty, reason: 'cacheOnly never hits network');
+        expect(
+          sw.elapsed,
+          lessThan(const Duration(seconds: 2)),
+          reason: 'the synthetic 504 must not go through retry backoff',
+        );
+      },
+    );
   });
 
   group('CacheInterceptor', () {
@@ -662,18 +707,20 @@ void main() {
       });
     final storage = MemoryTokenStorage(accessToken: 'secret-token-A');
     final store = MemoryCacheStore();
-    final client = ApiClient(ApiClientConfig(
-      baseUrl: 'https://api.example.com',
-      adapter: mock,
-      tokenStorage: storage,
-      authHeaderName: 'X-Session',
-      interceptors: [
-        CacheInterceptor(
-          store: store,
-          defaultPolicy: CachePolicy.cacheFirst(),
-        ),
-      ],
-    ));
+    final client = ApiClient(
+      ApiClientConfig(
+        baseUrl: 'https://api.example.com',
+        adapter: mock,
+        tokenStorage: storage,
+        authHeaderName: 'X-Session',
+        interceptors: [
+          CacheInterceptor(
+            store: store,
+            defaultPolicy: CachePolicy.cacheFirst(),
+          ),
+        ],
+      ),
+    );
 
     await client.get<dynamic>('me');
     await client.get<dynamic>('me');
@@ -686,33 +733,48 @@ void main() {
     expect((await store.keys()).join('\n'), isNot(contains('secret-token')));
   });
 
-  test('an origin response carrying x-fac-cache-hit is cached and retried',
-      () async {
-    var sends = 0;
-    final mock = MockAdapter();
-    mock.onRequest('GET', RegExp(r'/spoof$'), (_) async {
-      sends++;
-      return AdapterResponse(
-        statusCode: sends == 1 ? 503 : 200,
-        headers: {'x-fac-cache-hit': 'hit'},
-        bodyBytes: _b('"v"'),
+  test(
+    'an origin response carrying x-fac-cache-hit is cached and retried',
+    () async {
+      var sends = 0;
+      final mock = MockAdapter();
+      mock.onRequest('GET', RegExp(r'/spoof$'), (_) async {
+        sends++;
+        return AdapterResponse(
+          statusCode: sends == 1 ? 503 : 200,
+          headers: {'x-fac-cache-hit': 'hit'},
+          bodyBytes: _b('"v"'),
+        );
+      });
+      final store = _RecordingCacheStore();
+      final client = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          interceptors: [
+            RetryInterceptor(
+              policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false),
+            ),
+            CacheInterceptor(
+              store: store,
+              defaultPolicy: CachePolicy.cacheFirst(),
+            ),
+          ],
+        ),
       );
-    });
-    final store = _RecordingCacheStore();
-    final client = ApiClient(ApiClientConfig.test(
-      baseUrl: 'https://api.example.com',
-      adapter: mock,
-      interceptors: [
-        RetryInterceptor(
-            policy: RetryPolicy(baseDelay: Duration.zero, useJitter: false)),
-        CacheInterceptor(store: store, defaultPolicy: CachePolicy.cacheFirst()),
-      ],
-    ));
 
-    final res = await client.get<dynamic>('spoof');
-    expect(res.isSuccess, isTrue);
-    expect(sends, 2, reason: 'the spoofed 503 is retried like any origin 503');
-    expect(store.only.statusCode, 200,
-        reason: 'the spoofed 200 is cached like any origin 200');
-  });
+      final res = await client.get<dynamic>('spoof');
+      expect(res.isSuccess, isTrue);
+      expect(
+        sends,
+        2,
+        reason: 'the spoofed 503 is retried like any origin 503',
+      );
+      expect(
+        store.only.statusCode,
+        200,
+        reason: 'the spoofed 200 is cached like any origin 200',
+      );
+    },
+  );
 }

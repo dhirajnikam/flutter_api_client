@@ -115,35 +115,35 @@ class QueuedRequest {
 
   /// Returns a copy with [attempts] incremented by one.
   QueuedRequest withAttempt() => QueuedRequest(
-        id: id,
-        method: method,
-        endpoint: endpoint,
-        headers: headers,
-        body: body,
-        createdAt: createdAt,
-        attempts: attempts + 1,
-        queryParameters: queryParameters,
-        baseUrlOverride: baseUrlOverride,
-        priority: priority,
-        replaySafety: replaySafety,
-        includeToken: includeToken,
-      );
+    id: id,
+    method: method,
+    endpoint: endpoint,
+    headers: headers,
+    body: body,
+    createdAt: createdAt,
+    attempts: attempts + 1,
+    queryParameters: queryParameters,
+    baseUrlOverride: baseUrlOverride,
+    priority: priority,
+    replaySafety: replaySafety,
+    includeToken: includeToken,
+  );
 
   /// JSON representation for persistent stores.
   Map<String, Object?> toJson() => {
-        'id': id,
-        'method': method,
-        'endpoint': endpoint,
-        'headers': headers,
-        'body': body,
-        'createdAt': createdAt.toIso8601String(),
-        'attempts': attempts,
-        if (queryParameters != null) 'queryParameters': queryParameters,
-        if (baseUrlOverride != null) 'baseUrlOverride': baseUrlOverride,
-        'priority': priority,
-        'replaySafety': replaySafety.name,
-        if (!includeToken) 'includeToken': false,
-      };
+    'id': id,
+    'method': method,
+    'endpoint': endpoint,
+    'headers': headers,
+    'body': body,
+    'createdAt': createdAt.toIso8601String(),
+    'attempts': attempts,
+    if (queryParameters != null) 'queryParameters': queryParameters,
+    if (baseUrlOverride != null) 'baseUrlOverride': baseUrlOverride,
+    'priority': priority,
+    'replaySafety': replaySafety.name,
+    if (!includeToken) 'includeToken': false,
+  };
 
   /// Strict parse; throws [FormatException] on a malformed record.
   factory QueuedRequest.fromJson(Map<String, Object?> json) {

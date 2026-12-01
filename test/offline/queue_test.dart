@@ -49,19 +49,21 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       await store.enqueue(
         QueuedRequest(
-            id: 'a',
-            method: 'POST',
-            endpoint: '/a',
-            headers: const {},
-            createdAt: DateTime(2024)),
+          id: 'a',
+          method: 'POST',
+          endpoint: '/a',
+          headers: const {},
+          createdAt: DateTime(2024),
+        ),
       );
       await store.enqueue(
         QueuedRequest(
-            id: 'b',
-            method: 'PUT',
-            endpoint: '/b',
-            headers: const {},
-            createdAt: DateTime(2024)),
+          id: 'b',
+          method: 'PUT',
+          endpoint: '/b',
+          headers: const {},
+          createdAt: DateTime(2024),
+        ),
       );
       final drained = await store.drain();
       expect(drained, hasLength(2));
@@ -72,11 +74,12 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       await store.enqueue(
         QueuedRequest(
-            id: 'x',
-            method: 'DELETE',
-            endpoint: '/x',
-            headers: const {},
-            createdAt: DateTime(2024)),
+          id: 'x',
+          method: 'DELETE',
+          endpoint: '/x',
+          headers: const {},
+          createdAt: DateTime(2024),
+        ),
       );
       await store.remove('x');
       expect(await store.length, 0);
@@ -140,36 +143,38 @@ void main() {
       expect(await store.length, 1);
     });
 
-    test('drain returns persisted items in createdAt order and clears box',
-        () async {
-      final env = await _openHiveBox('drain');
-      addTearDown(() => _cleanupHiveBox(env));
+    test(
+      'drain returns persisted items in createdAt order and clears box',
+      () async {
+        final env = await _openHiveBox('drain');
+        addTearDown(() => _cleanupHiveBox(env));
 
-      final store = HiveOfflineQueueStore(env.box);
-      await store.enqueue(
-        QueuedRequest(
-          id: 'later',
-          method: 'POST',
-          endpoint: '/later',
-          headers: const {},
-          createdAt: DateTime(2024, 1, 2),
-        ),
-      );
-      await store.enqueue(
-        QueuedRequest(
-          id: 'earlier',
-          method: 'POST',
-          endpoint: '/earlier',
-          headers: const {},
-          createdAt: DateTime(2024),
-        ),
-      );
+        final store = HiveOfflineQueueStore(env.box);
+        await store.enqueue(
+          QueuedRequest(
+            id: 'later',
+            method: 'POST',
+            endpoint: '/later',
+            headers: const {},
+            createdAt: DateTime(2024, 1, 2),
+          ),
+        );
+        await store.enqueue(
+          QueuedRequest(
+            id: 'earlier',
+            method: 'POST',
+            endpoint: '/earlier',
+            headers: const {},
+            createdAt: DateTime(2024),
+          ),
+        );
 
-      final drained = await store.drain();
+        final drained = await store.drain();
 
-      expect(drained.map((e) => e.id).toList(), ['earlier', 'later']);
-      expect(await store.length, 0);
-    });
+        expect(drained.map((e) => e.id).toList(), ['earlier', 'later']);
+        expect(await store.length, 0);
+      },
+    );
 
     test('remove deletes persisted item by id', () async {
       final env = await _openHiveBox('remove');
@@ -221,30 +226,32 @@ void main() {
   });
 
   group('InMemoryOfflineQueueStore.drain — ordering', () {
-    test('returns requests oldest createdAt first regardless of enqueue order',
-        () async {
-      final store = InMemoryOfflineQueueStore();
-      final older = QueuedRequest(
-        id: 'a',
-        method: 'POST',
-        endpoint: '/a',
-        headers: const {},
-        createdAt: DateTime.utc(2020),
-      );
-      final newer = QueuedRequest(
-        id: 'b',
-        method: 'POST',
-        endpoint: '/b',
-        headers: const {},
-        createdAt: DateTime.utc(2021),
-      );
+    test(
+      'returns requests oldest createdAt first regardless of enqueue order',
+      () async {
+        final store = InMemoryOfflineQueueStore();
+        final older = QueuedRequest(
+          id: 'a',
+          method: 'POST',
+          endpoint: '/a',
+          headers: const {},
+          createdAt: DateTime.utc(2020),
+        );
+        final newer = QueuedRequest(
+          id: 'b',
+          method: 'POST',
+          endpoint: '/b',
+          headers: const {},
+          createdAt: DateTime.utc(2021),
+        );
 
-      await store.enqueue(newer);
-      await store.enqueue(older);
+        await store.enqueue(newer);
+        await store.enqueue(older);
 
-      final drained = await store.drain();
-      expect(drained.map((r) => r.id).toList(), ['a', 'b']);
-    });
+        final drained = await store.drain();
+        expect(drained.map((r) => r.id).toList(), ['a', 'b']);
+      },
+    );
   });
 
   group('QueuedRequest.tryFromJson — robustness', () {
@@ -345,25 +352,34 @@ void main() {
     test('InMemory store drains highest priority first, then oldest', () async {
       final store = InMemoryOfflineQueueStore();
       // Enqueue out of order on both axes.
-      await store.enqueue(QueuedRequest(
+      await store.enqueue(
+        QueuedRequest(
           id: 'low-old',
           method: 'POST',
           endpoint: '/a',
           headers: const {},
-          createdAt: DateTime(2024)));
-      await store.enqueue(QueuedRequest(
+          createdAt: DateTime(2024),
+        ),
+      );
+      await store.enqueue(
+        QueuedRequest(
           id: 'high',
           method: 'POST',
           endpoint: '/b',
           headers: const {},
           createdAt: DateTime(2024, 1, 3),
-          priority: 10));
-      await store.enqueue(QueuedRequest(
+          priority: 10,
+        ),
+      );
+      await store.enqueue(
+        QueuedRequest(
           id: 'low-new',
           method: 'POST',
           endpoint: '/c',
           headers: const {},
-          createdAt: DateTime(2024, 1, 2)));
+          createdAt: DateTime(2024, 1, 2),
+        ),
+      );
 
       final drained = await store.drain();
       expect(drained.map((e) => e.id).toList(), ['high', 'low-old', 'low-new']);
@@ -381,7 +397,7 @@ void main() {
         createdAt: DateTime(2024, 1, 15),
         queryParameters: const {
           'page': 2,
-          'tags': ['a', 'b']
+          'tags': ['a', 'b'],
         },
         baseUrlOverride: 'https://other.example.com',
       );
@@ -430,54 +446,70 @@ void main() {
   });
 
   group('peekAll — non-destructive reads', () {
-    test('InMemoryOfflineQueueStore.peekAll returns sorted without removing',
-        () async {
-      final store = InMemoryOfflineQueueStore();
-      await store.enqueue(QueuedRequest(
-          id: 'b',
-          method: 'POST',
-          endpoint: '/b',
-          headers: const {},
-          createdAt: DateTime(2024, 2)));
-      await store.enqueue(QueuedRequest(
-          id: 'a',
-          method: 'POST',
-          endpoint: '/a',
-          headers: const {},
-          createdAt: DateTime(2024)));
+    test(
+      'InMemoryOfflineQueueStore.peekAll returns sorted without removing',
+      () async {
+        final store = InMemoryOfflineQueueStore();
+        await store.enqueue(
+          QueuedRequest(
+            id: 'b',
+            method: 'POST',
+            endpoint: '/b',
+            headers: const {},
+            createdAt: DateTime(2024, 2),
+          ),
+        );
+        await store.enqueue(
+          QueuedRequest(
+            id: 'a',
+            method: 'POST',
+            endpoint: '/a',
+            headers: const {},
+            createdAt: DateTime(2024),
+          ),
+        );
 
-      final peeked = await store.peekAll();
-      expect(peeked.map((e) => e.id).toList(), ['a', 'b']);
-      expect(await store.length, 2, reason: 'peek must not remove');
-    });
+        final peeked = await store.peekAll();
+        expect(peeked.map((e) => e.id).toList(), ['a', 'b']);
+        expect(await store.length, 2, reason: 'peek must not remove');
+      },
+    );
 
-    test('HiveOfflineQueueStore.peekAll returns sorted without removing',
-        () async {
-      final dir = await Directory.systemTemp.createTemp('offline_peek');
-      Hive.init(dir.path);
-      final box = await Hive.openBox<String>('offline_peek');
-      addTearDown(() async {
-        if (box.isOpen) await box.close();
-        if (dir.existsSync()) await dir.delete(recursive: true);
-      });
+    test(
+      'HiveOfflineQueueStore.peekAll returns sorted without removing',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('offline_peek');
+        Hive.init(dir.path);
+        final box = await Hive.openBox<String>('offline_peek');
+        addTearDown(() async {
+          if (box.isOpen) await box.close();
+          if (dir.existsSync()) await dir.delete(recursive: true);
+        });
 
-      final store = HiveOfflineQueueStore(box);
-      await store.enqueue(QueuedRequest(
-          id: 'later',
-          method: 'POST',
-          endpoint: '/later',
-          headers: const {},
-          createdAt: DateTime(2024, 3)));
-      await store.enqueue(QueuedRequest(
-          id: 'earlier',
-          method: 'POST',
-          endpoint: '/earlier',
-          headers: const {},
-          createdAt: DateTime(2024)));
+        final store = HiveOfflineQueueStore(box);
+        await store.enqueue(
+          QueuedRequest(
+            id: 'later',
+            method: 'POST',
+            endpoint: '/later',
+            headers: const {},
+            createdAt: DateTime(2024, 3),
+          ),
+        );
+        await store.enqueue(
+          QueuedRequest(
+            id: 'earlier',
+            method: 'POST',
+            endpoint: '/earlier',
+            headers: const {},
+            createdAt: DateTime(2024),
+          ),
+        );
 
-      final peeked = await store.peekAll();
-      expect(peeked.map((e) => e.id).toList(), ['earlier', 'later']);
-      expect(await store.length, 2, reason: 'peek must not remove');
-    });
+        final peeked = await store.peekAll();
+        expect(peeked.map((e) => e.id).toList(), ['earlier', 'later']);
+        expect(await store.length, 2, reason: 'peek must not remove');
+      },
+    );
   });
 }

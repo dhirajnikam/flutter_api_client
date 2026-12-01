@@ -11,14 +11,14 @@ class _FakeLocalDb {
 
 /// Builds a JSON [AdapterResponse] for dynamic mock responders.
 AdapterResponse _json(int statusCode, Object? body) => AdapterResponse(
-      statusCode: statusCode,
-      headers: const {'content-type': 'application/json'},
-      bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode(body))),
-    );
+  statusCode: statusCode,
+  headers: const {'content-type': 'application/json'},
+  bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode(body))),
+);
 
 ApiClient _client(MockAdapter mock) => ApiClient(
-      ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
-    );
+  ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+);
 
 void main() {
   group('OfflineMutations optimistic apply/rollback', () {
@@ -42,54 +42,58 @@ void main() {
       expect(await store.length, 0); // nothing queued
     });
 
-    test('queues the request and keeps optimistic state when offline',
-        () async {
-      final db = _FakeLocalDb();
-      final mock = MockAdapter();
-      mock.onRequest('POST', RegExp(r'/todos$'), (_) async {
-        throw const NetworkError('offline');
-      });
-      final store = InMemoryOfflineQueueStore();
-      final mutations = OfflineMutations(client: _client(mock), store: store);
+    test(
+      'queues the request and keeps optimistic state when offline',
+      () async {
+        final db = _FakeLocalDb();
+        final mock = MockAdapter();
+        mock.onRequest('POST', RegExp(r'/todos$'), (_) async {
+          throw const NetworkError('offline');
+        });
+        final store = InMemoryOfflineQueueStore();
+        final mutations = OfflineMutations(client: _client(mock), store: store);
 
-      final result = await mutations.mutate<dynamic>(
-        'POST',
-        'todos',
-        {'title': 'buy milk'},
-        priority: 5,
-        apply: () async => db.rows['t1'] = 'buy milk',
-        rollback: () async => db.rows.remove('t1'),
-      );
+        final result = await mutations.mutate<dynamic>(
+          'POST',
+          'todos',
+          {'title': 'buy milk'},
+          priority: 5,
+          apply: () async => db.rows['t1'] = 'buy milk',
+          rollback: () async => db.rows.remove('t1'),
+        );
 
-      expect(result.isFailure, true);
-      expect(result.error, isA<NetworkError>());
-      expect(db.rows['t1'], 'buy milk'); // optimistic state kept
-      expect(await store.length, 1);
-      final queued = await store.drain();
-      expect(queued.first.priority, 5);
-      expect(queued.first.endpoint, 'todos');
-    });
+        expect(result.isFailure, true);
+        expect(result.error, isA<NetworkError>());
+        expect(db.rows['t1'], 'buy milk'); // optimistic state kept
+        expect(await store.length, 1);
+        final queued = await store.drain();
+        expect(queued.first.priority, 5);
+        expect(queued.first.endpoint, 'todos');
+      },
+    );
 
-    test('rolls back immediately when the server rejects (non-transient)',
-        () async {
-      final db = _FakeLocalDb();
-      final mock = MockAdapter()
-        ..on('POST', RegExp(r'/todos$'), statusCode: 422, body: {'e': 'bad'});
-      final store = InMemoryOfflineQueueStore();
-      final mutations = OfflineMutations(client: _client(mock), store: store);
+    test(
+      'rolls back immediately when the server rejects (non-transient)',
+      () async {
+        final db = _FakeLocalDb();
+        final mock = MockAdapter()
+          ..on('POST', RegExp(r'/todos$'), statusCode: 422, body: {'e': 'bad'});
+        final store = InMemoryOfflineQueueStore();
+        final mutations = OfflineMutations(client: _client(mock), store: store);
 
-      final result = await mutations.mutate<dynamic>(
-        'POST',
-        'todos',
-        {'title': ''},
-        apply: () async => db.rows['t1'] = 'x',
-        rollback: () async => db.rows.remove('t1'),
-      );
+        final result = await mutations.mutate<dynamic>(
+          'POST',
+          'todos',
+          {'title': ''},
+          apply: () async => db.rows['t1'] = 'x',
+          rollback: () async => db.rows.remove('t1'),
+        );
 
-      expect(result.isFailure, true);
-      expect(db.rows.containsKey('t1'), false); // rolled back
-      expect(await store.length, 0); // not queued
-    });
+        expect(result.isFailure, true);
+        expect(db.rows.containsKey('t1'), false); // rolled back
+        expect(await store.length, 0); // not queued
+      },
+    );
 
     test('does not persist the Authorization header', () async {
       final mock = MockAdapter();
@@ -97,19 +101,18 @@ void main() {
         throw const NetworkError('offline');
       });
       final store = InMemoryOfflineQueueStore();
-      final client = ApiClient(ApiClientConfig(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        tokenStorage: MemoryTokenStorage(accessToken: 'jwt'),
-      ));
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          tokenStorage: MemoryTokenStorage(accessToken: 'jwt'),
+        ),
+      );
       final mutations = OfflineMutations(client: client, store: store);
 
-      await mutations.mutate<dynamic>(
-        'PUT',
-        'todos/1',
-        {'done': true},
-        options: const RequestOptions(headers: {'x-tenant': 'a'}),
-      );
+      await mutations.mutate<dynamic>('PUT', 'todos/1', {
+        'done': true,
+      }, options: const RequestOptions(headers: {'x-tenant': 'a'}));
 
       final queued = await store.drain();
       expect(queued.first.headers.containsKey('Authorization'), false);
@@ -120,32 +123,42 @@ void main() {
     // mutate() write twice (once by the interceptor, once by mutate).
     for (final shared in [true, false]) {
       test(
-          'queues a failed write once when the client also has '
-          'OfflineQueueInterceptor (${shared ? 'shared' : 'separate'} store)',
-          () async {
-        final mock = MockAdapter()
-          ..onRequest('POST', RegExp(r'/todos$'), (_) async {
-            throw const NetworkError('offline');
-          });
-        final mutationStore = InMemoryOfflineQueueStore();
-        final interceptorStore =
-            shared ? mutationStore : InMemoryOfflineQueueStore();
-        final client = ApiClient(ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: mock,
-          interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
-        ));
-        final mutations =
-            OfflineMutations(client: client, store: mutationStore);
+        'queues a failed write once when the client also has '
+        'OfflineQueueInterceptor (${shared ? 'shared' : 'separate'} store)',
+        () async {
+          final mock = MockAdapter()
+            ..onRequest('POST', RegExp(r'/todos$'), (_) async {
+              throw const NetworkError('offline');
+            });
+          final mutationStore = InMemoryOfflineQueueStore();
+          final interceptorStore = shared
+              ? mutationStore
+              : InMemoryOfflineQueueStore();
+          final client = ApiClient(
+            ApiClientConfig.test(
+              baseUrl: 'https://api.example.com',
+              adapter: mock,
+              interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
+            ),
+          );
+          final mutations = OfflineMutations(
+            client: client,
+            store: mutationStore,
+          );
 
-        await mutations.mutate<dynamic>('POST', 'todos', const {'t': 1});
+          await mutations.mutate<dynamic>('POST', 'todos', const {'t': 1});
 
-        final total = await mutationStore.length +
-            (shared ? 0 : await interceptorStore.length);
-        expect(total, 1);
-        expect(await mutationStore.length, 1,
-            reason: 'mutate owns the record (it holds the rollback)');
-      });
+          final total =
+              await mutationStore.length +
+              (shared ? 0 : await interceptorStore.length);
+          expect(total, 1);
+          expect(
+            await mutationStore.length,
+            1,
+            reason: 'mutate owns the record (it holds the rollback)',
+          );
+        },
+      );
     }
 
     test('never marks the caller\'s own options as outbox-owned', () async {
@@ -155,20 +168,27 @@ void main() {
         });
       final mutationStore = InMemoryOfflineQueueStore();
       final interceptorStore = InMemoryOfflineQueueStore();
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
-      ));
+      final client = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          interceptors: [OfflineQueueInterceptor(store: interceptorStore)],
+        ),
+      );
       // Not const: a const instance would be shared anyway.
       final options = RequestOptions(headers: Map.of({'x-n': '1'}));
 
-      await OfflineMutations(client: client, store: mutationStore)
-          .mutate<dynamic>('POST', 'todos', const {'t': 1}, options: options);
+      await OfflineMutations(
+        client: client,
+        store: mutationStore,
+      ).mutate<dynamic>('POST', 'todos', const {'t': 1}, options: options);
       await client.post<dynamic>('todos', const {'t': 2}, options: options);
 
-      expect(await interceptorStore.length, 1,
-          reason: 'a plain write with the same options is still queued');
+      expect(
+        await interceptorStore.length,
+        1,
+        reason: 'a plain write with the same options is still queued',
+      );
     });
 
     test('queues extraHeaders and never an x-fac-* header', () async {
@@ -177,8 +197,10 @@ void main() {
           throw const NetworkError('offline');
         });
       final store = InMemoryOfflineQueueStore();
-      await OfflineMutations(client: _client(mock), store: store)
-          .mutate<dynamic>(
+      await OfflineMutations(
+        client: _client(mock),
+        store: store,
+      ).mutate<dynamic>(
         'POST',
         'todos',
         const {'t': 1},
@@ -198,8 +220,12 @@ void main() {
         store: InMemoryOfflineQueueStore(),
       );
       await expectLater(
-        mutations.mutate<dynamic>('GET', 'todos', null,
-            apply: () async => applied = true),
+        mutations.mutate<dynamic>(
+          'GET',
+          'todos',
+          null,
+          apply: () async => applied = true,
+        ),
         throwsArgumentError,
       );
       expect(applied, isFalse);

@@ -70,9 +70,7 @@ class RequestOptions {
   final int? maxResponseBodyBytes;
 
   /// Arbitrary tag for interceptors to inspect.
-  @Deprecated(
-    'Nothing reads it. To be removed in 2.0.0.',
-  )
+  @Deprecated('Nothing reads it. To be removed in 2.0.0.')
   final Object? tag;
 
   RequestOptions copyWith({
@@ -91,22 +89,21 @@ class RequestOptions {
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     Object? tag,
-  }) =>
-      RequestOptions(
-        headers: headers ?? this.headers,
-        queryParameters: queryParameters ?? this.queryParameters,
-        timeout: timeout ?? this.timeout,
-        baseUrlOverride: baseUrlOverride ?? this.baseUrlOverride,
-        includeToken: includeToken ?? this.includeToken,
-        extraHeaders: extraHeaders ?? this.extraHeaders,
-        responseType: responseType ?? this.responseType,
-        cancelToken: cancelToken ?? this.cancelToken,
-        onSendProgress: onSendProgress ?? this.onSendProgress,
-        onReceiveProgress: onReceiveProgress ?? this.onReceiveProgress,
-        retryPolicy: retryPolicy ?? this.retryPolicy,
-        cachePolicy: cachePolicy ?? this.cachePolicy,
-        maxRequestBodyBytes: maxRequestBodyBytes ?? this.maxRequestBodyBytes,
-        maxResponseBodyBytes: maxResponseBodyBytes ?? this.maxResponseBodyBytes,
-        tag: tag ?? this.tag,
-      );
+  }) => RequestOptions(
+    headers: headers ?? this.headers,
+    queryParameters: queryParameters ?? this.queryParameters,
+    timeout: timeout ?? this.timeout,
+    baseUrlOverride: baseUrlOverride ?? this.baseUrlOverride,
+    includeToken: includeToken ?? this.includeToken,
+    extraHeaders: extraHeaders ?? this.extraHeaders,
+    responseType: responseType ?? this.responseType,
+    cancelToken: cancelToken ?? this.cancelToken,
+    onSendProgress: onSendProgress ?? this.onSendProgress,
+    onReceiveProgress: onReceiveProgress ?? this.onReceiveProgress,
+    retryPolicy: retryPolicy ?? this.retryPolicy,
+    cachePolicy: cachePolicy ?? this.cachePolicy,
+    maxRequestBodyBytes: maxRequestBodyBytes ?? this.maxRequestBodyBytes,
+    maxResponseBodyBytes: maxResponseBodyBytes ?? this.maxResponseBodyBytes,
+    tag: tag ?? this.tag,
+  );
 }

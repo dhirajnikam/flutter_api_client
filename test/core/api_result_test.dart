@@ -11,8 +11,10 @@ void main() {
 
     test('calls failure branch on Failure', () {
       const result = Failure<int>(NetworkError('down'));
-      final out =
-          result.when(success: (_) => 'ok', failure: (e) => 'err:${e.message}');
+      final out = result.when(
+        success: (_) => 'ok',
+        failure: (e) => 'err:${e.message}',
+      );
       expect(out, 'err:down');
     });
   });
@@ -74,25 +76,30 @@ void main() {
       expect(mapped.headers, {'x': 'y'});
     });
 
-    test('map on Failure passes the error through unchanged and keeps headers',
-        () {
-      const r = Failure<int>(
-        HttpError('boom', statusCode: 500, headers: {'retry-after': '5'}),
-      );
-      final mapped = r.map((d) => d.toString());
-      expect(mapped.isFailure, true);
-      expect(mapped.statusCode, 500);
-      expect(mapped.headers, {'retry-after': '5'},
-          reason: 'header data on a mapped Failure must not be silently lost');
-    });
+    test(
+      'map on Failure passes the error through unchanged and keeps headers',
+      () {
+        const r = Failure<int>(
+          HttpError('boom', statusCode: 500, headers: {'retry-after': '5'}),
+        );
+        final mapped = r.map((d) => d.toString());
+        expect(mapped.isFailure, true);
+        expect(mapped.statusCode, 500);
+        expect(mapped.headers, {
+          'retry-after': '5',
+        }, reason: 'header data on a mapped Failure must not be silently lost');
+      },
+    );
 
-    test('transport Failure (no HttpError) has null status and empty headers',
-        () {
-      const r = Failure<int>(NetworkError('offline'));
-      expect(r.statusCode, isNull);
-      expect(r.headers, isEmpty);
-      expect(r.errorMessage, 'offline');
-    });
+    test(
+      'transport Failure (no HttpError) has null status and empty headers',
+      () {
+        const r = Failure<int>(NetworkError('offline'));
+        expect(r.statusCode, isNull);
+        expect(r.headers, isEmpty);
+        expect(r.errorMessage, 'offline');
+      },
+    );
   });
 
   group('ApiResult ergonomics', () {
@@ -100,12 +107,14 @@ void main() {
     const bad = Failure<int>(HttpError('nope', statusCode: 400));
 
     test('flatMap chains success and short-circuits failure', () {
-      final chained =
-          ok.flatMap((v) => Success<String>('v$v', statusCode: 200));
+      final chained = ok.flatMap(
+        (v) => Success<String>('v$v', statusCode: 200),
+      );
       expect(chained.data, 'v2');
 
-      final rejected =
-          ok.flatMap<String>((v) => const Failure(ParseError('bad shape')));
+      final rejected = ok.flatMap<String>(
+        (v) => const Failure(ParseError('bad shape')),
+      );
       expect(rejected.error, isA<ParseError>());
 
       var called = false;
@@ -119,8 +128,9 @@ void main() {
     });
 
     test('mapError transforms only the failure branch', () {
-      final wrapped = bad
-          .mapError((e) => UnknownError('user-facing: ${e.message}', cause: e));
+      final wrapped = bad.mapError(
+        (e) => UnknownError('user-facing: ${e.message}', cause: e),
+      );
       expect(wrapped.errorMessage, 'user-facing: nope');
       expect(ok.mapError((e) => const UnknownError('x')).data, 2);
     });

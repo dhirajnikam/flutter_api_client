@@ -427,7 +427,11 @@ class BackendGuideGenerator {
     switch (framework) {
       case BackendFramework.express:
         return 'const resolvers = {\n'
-            '  ${op.isMutation ? 'Mutation' : op.isSubscription ? 'Subscription' : 'Query'}: {\n'
+            '  ${op.isMutation
+                ? 'Mutation'
+                : op.isSubscription
+                ? 'Subscription'
+                : 'Query'}: {\n'
             '    ${_lowerFirst(op.name)}: async (_, { $args }, ctx) => {\n'
             '      ${op.auth ? 'await requireAuth(ctx);\n      ' : ''}// TODO: implement\n'
             '      return {};\n'

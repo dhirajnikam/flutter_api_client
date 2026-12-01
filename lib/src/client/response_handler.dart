@@ -42,7 +42,8 @@ class ResponseHandler implements ResponseHandlerInterface {
 
   @override
   String? handleResponse(AdapterResponse res) {
-    final isSuccess = isSuccessStatus?.call(res.statusCode) ??
+    final isSuccess =
+        isSuccessStatus?.call(res.statusCode) ??
         (res.statusCode >= 200 && res.statusCode < 300);
     try {
       final body = charset.decode(res.bodyBytes);

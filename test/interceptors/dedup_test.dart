@@ -13,14 +13,13 @@ InterceptedRequest _req({
   String endpoint = '/x',
   Map<String, String>? headers,
   Object? data,
-}) =>
-    InterceptedRequest(
-      method: method,
-      endpoint: endpoint,
-      headers: headers ?? <String, String>{},
-      options: const RequestOptions(),
-      data: data,
-    );
+}) => InterceptedRequest(
+  method: method,
+  endpoint: endpoint,
+  headers: headers ?? <String, String>{},
+  options: const RequestOptions(),
+  data: data,
+);
 
 class _AddHeaderInterceptor extends Interceptor {
   @override
@@ -39,78 +38,101 @@ void main() {
   //   leader. The owner of the key (re-entry on retry) always proceeds.
   // ===========================================================================
   group('dedup leader/follower coalescing', () {
-    test('a single leader serves many followers — exactly one network hit',
-        () async {
-      var hits = 0;
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/coalesce$'), (_) async {
-        hits++;
-        await Future<void>.delayed(const Duration(milliseconds: 30));
-        return AdapterResponse(
-          statusCode: 200,
-          headers: const {'content-type': 'application/json'},
-          bodyBytes: _b('"shared"'),
-        );
-      });
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [
-          DedupInterceptor(waitTimeout: const Duration(seconds: 5))
-        ],
-      ));
-
-      final results = await within(Future.wait([
-        for (var i = 0; i < 10; i++) client.get<dynamic>('coalesce'),
-      ]));
-      for (final r in results) {
-        expect(r.statusCode, 200);
-      }
-      expect(hits, 1,
-          reason: 'ten identical concurrent GETs => one network hit');
-    });
-
-    test('re-entry guard: leader proceeds through retry restart (no self-wait)',
-        () async {
-      // The candidate deadlock: a retry restarts the chain, so the leader
-      // re-enters dedup while its own entry is still in flight. If dedup did
-      // not recognise the owner, the leader would wait on itself forever.
-      var hits = 0;
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/flaky$'), (_) async {
-        hits++;
-        if (hits == 1) {
+    test(
+      'a single leader serves many followers — exactly one network hit',
+      () async {
+        var hits = 0;
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/coalesce$'), (_) async {
+          hits++;
+          await Future<void>.delayed(const Duration(milliseconds: 30));
           return AdapterResponse(
-              statusCode: 503, headers: const {}, bodyBytes: _b('busy'));
-        }
-        return AdapterResponse(
-          statusCode: 200,
-          headers: const {'content-type': 'application/json'},
-          bodyBytes: _b('"ok"'),
-        );
-      });
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [
-          DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-          RetryInterceptor(
-            policy: RetryPolicy.exponential(
-                baseDelay: const Duration(milliseconds: 1)),
+            statusCode: 200,
+            headers: const {'content-type': 'application/json'},
+            bodyBytes: _b('"shared"'),
+          );
+        });
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+            ],
           ),
-        ],
-      ));
-      final results = await within(Future.wait([
-        client.get<dynamic>('flaky'),
-        client.get<dynamic>('flaky'),
-        client.get<dynamic>('flaky'),
-      ]));
-      for (final r in results) {
-        expect(r.statusCode, 200);
-      }
-      // One leader, one retried network round-trip; followers coalesced.
-      expect(hits, 2, reason: 'leader retried once; followers did not re-hit');
-    });
+        );
+
+        final results = await within(
+          Future.wait([
+            for (var i = 0; i < 10; i++) client.get<dynamic>('coalesce'),
+          ]),
+        );
+        for (final r in results) {
+          expect(r.statusCode, 200);
+        }
+        expect(
+          hits,
+          1,
+          reason: 'ten identical concurrent GETs => one network hit',
+        );
+      },
+    );
+
+    test(
+      're-entry guard: leader proceeds through retry restart (no self-wait)',
+      () async {
+        // The candidate deadlock: a retry restarts the chain, so the leader
+        // re-enters dedup while its own entry is still in flight. If dedup did
+        // not recognise the owner, the leader would wait on itself forever.
+        var hits = 0;
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/flaky$'), (_) async {
+          hits++;
+          if (hits == 1) {
+            return AdapterResponse(
+              statusCode: 503,
+              headers: const {},
+              bodyBytes: _b('busy'),
+            );
+          }
+          return AdapterResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'application/json'},
+            bodyBytes: _b('"ok"'),
+          );
+        });
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+              RetryInterceptor(
+                policy: RetryPolicy.exponential(
+                  baseDelay: const Duration(milliseconds: 1),
+                ),
+              ),
+            ],
+          ),
+        );
+        final results = await within(
+          Future.wait([
+            client.get<dynamic>('flaky'),
+            client.get<dynamic>('flaky'),
+            client.get<dynamic>('flaky'),
+          ]),
+        );
+        for (final r in results) {
+          expect(r.statusCode, 200);
+        }
+        // One leader, one retried network round-trip; followers coalesced.
+        expect(
+          hits,
+          2,
+          reason: 'leader retried once; followers did not re-hit',
+        );
+      },
+    );
 
     test('follower is released, not parked, when the leader errors', () async {
       // If the leader fails, every coalesced follower shares the failure
@@ -134,73 +156,18 @@ void main() {
       await expectation;
     });
 
-    test('streaming leader releases followers immediately (not after timeout)',
-        () async {
-      final dedup = DedupInterceptor(waitTimeout: const Duration(seconds: 10));
-      final lp = (await dedup.onRequest(_req(endpoint: '/s')) as ProceedResult)
-          .request;
-      final followerFuture = dedup.onRequest(_req(endpoint: '/s'));
-      await dedup.onResponse(
-        lp,
-        AdapterResponse(
-          statusCode: 200,
-          headers: const {},
-          bodyBytes: Uint8List(0),
-          bodyStream: const Stream<List<int>>.empty(),
-        ),
-      );
-      final fr = await within(followerFuture, d: const Duration(seconds: 2));
-      expect(fr, isA<ProceedResult>(),
-          reason: 'unshareable stream => follower runs its own request');
-    });
-
-    test('map invariant: completer is removed on BOTH success and error paths',
-        () async {
-      // No leak: after the leader settles, the key must be absent so the NEXT
-      // request for the same identity becomes a fresh leader (not a follower
-      // waiting on a dead completer).
-      final dedup = DedupInterceptor();
-      // success path
-      final l1 = (await dedup.onRequest(_req(endpoint: '/k')) as ProceedResult)
-          .request;
-      await dedup.onResponse(
-          l1,
-          AdapterResponse(
-              statusCode: 200, headers: const {}, bodyBytes: _b('a')));
-      // A subsequent request must itself become a leader (ProceedResult), which
-      // is only possible if the key was removed.
-      final again = await dedup.onRequest(_req(endpoint: '/k'));
-      expect(again, isA<ProceedResult>(), reason: 'key cleared after success');
-
-      // error path
-      final l2 = (await dedup.onRequest(_req(endpoint: '/m')) as ProceedResult)
-          .request;
-      await dedup.onError(l2, const TimeoutError('x'));
-      final again2 = await dedup.onRequest(_req(endpoint: '/m'));
-      expect(again2, isA<ProceedResult>(), reason: 'key cleared after error');
-    });
-
-    test('a leaderless error does NOT leak an unhandled async exception',
-        () async {
-      // A leader that errors (or streams) with ZERO followers must not leave
-      // an unobserved error future behind: Dart reports that as an unhandled
-      // asynchronous error in the surrounding zone, which crashes apps.
-      final uncaught = <Object>[];
-      await runZonedGuarded(() async {
-        final dedup = DedupInterceptor();
-
-        // Case 1: error path, no follower.
-        final l1 =
-            (await dedup.onRequest(_req(endpoint: '/x1')) as ProceedResult)
+    test(
+      'streaming leader releases followers immediately (not after timeout)',
+      () async {
+        final dedup = DedupInterceptor(
+          waitTimeout: const Duration(seconds: 10),
+        );
+        final lp =
+            (await dedup.onRequest(_req(endpoint: '/s')) as ProceedResult)
                 .request;
-        await dedup.onError(l1, const NetworkError('boom'));
-
-        // Case 2: streaming (unshareable) path, no follower.
-        final l2 =
-            (await dedup.onRequest(_req(endpoint: '/x2')) as ProceedResult)
-                .request;
+        final followerFuture = dedup.onRequest(_req(endpoint: '/s'));
         await dedup.onResponse(
-          l2,
+          lp,
           AdapterResponse(
             statusCode: 200,
             headers: const {},
@@ -208,27 +175,112 @@ void main() {
             bodyStream: const Stream<List<int>>.empty(),
           ),
         );
+        final fr = await within(followerFuture, d: const Duration(seconds: 2));
+        expect(
+          fr,
+          isA<ProceedResult>(),
+          reason: 'unshareable stream => follower runs its own request',
+        );
+      },
+    );
 
-        // Let any unobserved-error microtask fire.
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }, (e, st) => uncaught.add(e));
+    test(
+      'map invariant: completer is removed on BOTH success and error paths',
+      () async {
+        // No leak: after the leader settles, the key must be absent so the NEXT
+        // request for the same identity becomes a fresh leader (not a follower
+        // waiting on a dead completer).
+        final dedup = DedupInterceptor();
+        // success path
+        final l1 =
+            (await dedup.onRequest(_req(endpoint: '/k')) as ProceedResult)
+                .request;
+        await dedup.onResponse(
+          l1,
+          AdapterResponse(
+            statusCode: 200,
+            headers: const {},
+            bodyBytes: _b('a'),
+          ),
+        );
+        // A subsequent request must itself become a leader (ProceedResult), which
+        // is only possible if the key was removed.
+        final again = await dedup.onRequest(_req(endpoint: '/k'));
+        expect(
+          again,
+          isA<ProceedResult>(),
+          reason: 'key cleared after success',
+        );
 
-      expect(uncaught, isEmpty,
+        // error path
+        final l2 =
+            (await dedup.onRequest(_req(endpoint: '/m')) as ProceedResult)
+                .request;
+        await dedup.onError(l2, const TimeoutError('x'));
+        final again2 = await dedup.onRequest(_req(endpoint: '/m'));
+        expect(again2, isA<ProceedResult>(), reason: 'key cleared after error');
+      },
+    );
+
+    test(
+      'a leaderless error does NOT leak an unhandled async exception',
+      () async {
+        // A leader that errors (or streams) with ZERO followers must not leave
+        // an unobserved error future behind: Dart reports that as an unhandled
+        // asynchronous error in the surrounding zone, which crashes apps.
+        final uncaught = <Object>[];
+        await runZonedGuarded(() async {
+          final dedup = DedupInterceptor();
+
+          // Case 1: error path, no follower.
+          final l1 =
+              (await dedup.onRequest(_req(endpoint: '/x1')) as ProceedResult)
+                  .request;
+          await dedup.onError(l1, const NetworkError('boom'));
+
+          // Case 2: streaming (unshareable) path, no follower.
+          final l2 =
+              (await dedup.onRequest(_req(endpoint: '/x2')) as ProceedResult)
+                  .request;
+          await dedup.onResponse(
+            l2,
+            AdapterResponse(
+              statusCode: 200,
+              headers: const {},
+              bodyBytes: Uint8List(0),
+              bodyStream: const Stream<List<int>>.empty(),
+            ),
+          );
+
+          // Let any unobserved-error microtask fire.
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }, (e, st) => uncaught.add(e));
+
+        expect(
+          uncaught,
+          isEmpty,
           reason:
-              'leaderless completer error must be self-observed, not leaked');
-    });
+              'leaderless completer error must be self-observed, not leaked',
+        );
+      },
+    );
 
-    test('non-GET methods bypass dedup entirely (no coalescing of mutations)',
-        () async {
-      // Coalescing two POSTs would be a correctness disaster (one write lost).
-      // The method gate is the invariant that prevents it.
-      final dedup = DedupInterceptor();
-      final p1 = await dedup.onRequest(_req(method: 'POST', endpoint: '/w'));
-      final p2 = await dedup.onRequest(_req(method: 'POST', endpoint: '/w'));
-      expect(p1, isA<ProceedResult>());
-      expect(p2, isA<ProceedResult>(),
-          reason: 'two POSTs must both proceed — never coalesce');
-    });
+    test(
+      'non-GET methods bypass dedup entirely (no coalescing of mutations)',
+      () async {
+        // Coalescing two POSTs would be a correctness disaster (one write lost).
+        // The method gate is the invariant that prevents it.
+        final dedup = DedupInterceptor();
+        final p1 = await dedup.onRequest(_req(method: 'POST', endpoint: '/w'));
+        final p2 = await dedup.onRequest(_req(method: 'POST', endpoint: '/w'));
+        expect(p1, isA<ProceedResult>());
+        expect(
+          p2,
+          isA<ProceedResult>(),
+          reason: 'two POSTs must both proceed — never coalesce',
+        );
+      },
+    );
   });
 
   group('DedupInterceptor — streaming follower not left hanging', () {
@@ -300,87 +352,91 @@ void main() {
     // The retried copy carries the header a later interceptor added, so its
     // identity key differs from the one the entry was registered under. The
     // entry must still be released, or the next identical GET waits on it.
-    test('a header added downstream does not leak the in-flight entry',
-        () async {
-      var calls = 0;
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/stamped$'), (req) async {
-        calls++;
-        return AdapterResponse(
-          statusCode: calls == 1 ? 503 : 200,
-          headers: const {},
-          bodyBytes: _b('{"ok":true}'),
-        );
-      });
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: mock,
-          interceptors: [
-            DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
-            RetryInterceptor(
-              policy: RetryPolicy(
-                baseDelay: const Duration(milliseconds: 1),
-                useJitter: false,
+    test(
+      'a header added downstream does not leak the in-flight entry',
+      () async {
+        var calls = 0;
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/stamped$'), (req) async {
+          calls++;
+          return AdapterResponse(
+            statusCode: calls == 1 ? 503 : 200,
+            headers: const {},
+            bodyBytes: _b('{"ok":true}'),
+          );
+        });
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              DedupInterceptor(waitTimeout: const Duration(seconds: 5)),
+              RetryInterceptor(
+                policy: RetryPolicy(
+                  baseDelay: const Duration(milliseconds: 1),
+                  useJitter: false,
+                ),
               ),
-            ),
-            _AddHeaderInterceptor(),
-          ],
-        ),
-      );
+              _AddHeaderInterceptor(),
+            ],
+          ),
+        );
 
-      final first = await client.get<dynamic>('stamped');
-      expect(first.isSuccess, true);
-      expect(calls, 2);
+        final first = await client.get<dynamic>('stamped');
+        expect(first.isSuccess, true);
+        expect(calls, 2);
 
-      final second = await client
-          .get<dynamic>('stamped')
-          .timeout(const Duration(seconds: 1));
-      expect(second.isSuccess, true);
-      expect(calls, 3);
-    });
+        final second = await client
+            .get<dynamic>('stamped')
+            .timeout(const Duration(seconds: 1));
+        expect(second.isSuccess, true);
+        expect(calls, 3);
+      },
+    );
   });
 
   group('DedupInterceptor', () {
-    test('does not coalesce requests with different authorization headers',
-        () async {
-      var hits = 0;
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/me$'), (req) async {
-        hits++;
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        return AdapterResponse(
-          statusCode: 200,
-          headers: const {},
-          bodyBytes: _b('{"auth":"${req.headers['Authorization']}"}'),
+    test(
+      'does not coalesce requests with different authorization headers',
+      () async {
+        var hits = 0;
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/me$'), (req) async {
+          hits++;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          return AdapterResponse(
+            statusCode: 200,
+            headers: const {},
+            bodyBytes: _b('{"auth":"${req.headers['Authorization']}"}'),
+          );
+        });
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [DedupInterceptor()],
+          ),
         );
-      });
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: mock,
-          interceptors: [DedupInterceptor()],
-        ),
-      );
-      final results = await Future.wait([
-        client.get<dynamic>(
-          'me',
-          options: const RequestOptions(
-            headers: {'Authorization': 'Bearer user-a'},
+        final results = await Future.wait([
+          client.get<dynamic>(
+            'me',
+            options: const RequestOptions(
+              headers: {'Authorization': 'Bearer user-a'},
+            ),
           ),
-        ),
-        client.get<dynamic>(
-          'me',
-          options: const RequestOptions(
-            headers: {'Authorization': 'Bearer user-b'},
+          client.get<dynamic>(
+            'me',
+            options: const RequestOptions(
+              headers: {'Authorization': 'Bearer user-b'},
+            ),
           ),
-        ),
-      ]);
+        ]);
 
-      expect(hits, 2);
-      expect(results[0].dataOrNull, {'auth': 'Bearer user-a'});
-      expect(results[1].dataOrNull, {'auth': 'Bearer user-b'});
-    });
+        expect(hits, 2);
+        expect(results[0].dataOrNull, {'auth': 'Bearer user-a'});
+        expect(results[1].dataOrNull, {'auth': 'Bearer user-b'});
+      },
+    );
   });
 
   test('a request retried from above dedup is coalesced again', () async {
@@ -390,7 +446,10 @@ void main() {
       final n = ++calls;
       if (n == 1) {
         return AdapterResponse(
-            statusCode: 503, headers: const {}, bodyBytes: Uint8List(0));
+          statusCode: 503,
+          headers: const {},
+          bodyBytes: Uint8List(0),
+        );
       }
       await Future<void>.delayed(Duration(milliseconds: n == 2 ? 60 : 200));
       return AdapterResponse(
@@ -399,20 +458,22 @@ void main() {
         bodyBytes: Uint8List.fromList(utf8.encode('{"call":$n}')),
       );
     });
-    final client = ApiClient(ApiClientConfig.test(
-      baseUrl: 'https://api.example.com',
-      adapter: mock,
-      interceptors: [
-        RetryInterceptor(
-          policy: RetryPolicy(
-            baseDelay: const Duration(milliseconds: 1),
-            useJitter: false,
-            retryOnStatus: const {503},
+    final client = ApiClient(
+      ApiClientConfig.test(
+        baseUrl: 'https://api.example.com',
+        adapter: mock,
+        interceptors: [
+          RetryInterceptor(
+            policy: RetryPolicy(
+              baseDelay: const Duration(milliseconds: 1),
+              useJitter: false,
+              retryOnStatus: const {503},
+            ),
           ),
-        ),
-        DedupInterceptor(),
-      ],
-    ));
+          DedupInterceptor(),
+        ],
+      ),
+    );
 
     // `first` gets a 503 and retries; the others arrive while that retry is
     // in flight, so they must all share its response.

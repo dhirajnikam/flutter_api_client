@@ -174,7 +174,10 @@ class MarkdownDocGenerator {
   }
 
   void _writeParams(
-      StringBuffer buf, String title, Map<String, Schema> params) {
+    StringBuffer buf,
+    String title,
+    Map<String, Schema> params,
+  ) {
     if (params.isEmpty) return;
     buf.writeln('**$title**');
     buf.writeln();
