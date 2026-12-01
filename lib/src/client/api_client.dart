@@ -13,7 +13,7 @@ import '../interceptors/interceptor.dart';
 import '../interceptors/interceptor_chain.dart';
 import '../interceptors/internal_headers.dart';
 import '../interceptors/seeded_extra.dart';
-import 'response_handler.dart';
+import 'error_message_extractor.dart';
 import 'api_client_config.dart';
 import 'response_decoder.dart';
 
@@ -27,15 +27,11 @@ class ApiClient {
   ApiClient(ApiClientConfig config)
     : _config = config,
       _adapter = config.adapter ?? DefaultHttpAdapter(),
-      // Only the default handler gets the configured charset, codec and
-      // success rule; a caller's own handler is used verbatim.
-      _responseHandler =
-          config.responseHandler ??
-          ResponseHandler(
-            charset: config.charset,
-            jsonCodec: config.responseJsonCodec,
-            isSuccessStatus: config.isSuccessStatus,
-          ),
+      // Only the default extractor gets the configured charset; a caller's
+      // own extractor is used verbatim.
+      _errorMessageExtractor =
+          config.errorMessageExtractor ??
+          DefaultErrorMessageExtractor(charset: config.charset),
       _chain = InterceptorChain([
         ..._autoAuthInterceptor(config),
         ...config.interceptors,
@@ -43,14 +39,14 @@ class ApiClient {
 
   final ApiClientConfig _config;
   final HttpAdapter _adapter;
-  final ResponseHandlerInterface _responseHandler;
+  final ErrorMessageExtractor _errorMessageExtractor;
   final InterceptorChain _chain;
 
   late final _decoder = ResponseDecoder(
     charset: _config.charset,
     jsonCodec: _config.responseJsonCodec,
     isSuccessStatus: _config.isSuccessStatus,
-    errorMessage: _responseHandler.handleResponse,
+    errorMessage: _errorMessageExtractor.extract,
   );
 
   static List<Interceptor> _autoAuthInterceptor(ApiClientConfig c) {

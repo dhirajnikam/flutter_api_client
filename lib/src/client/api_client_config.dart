@@ -3,7 +3,7 @@ import '../core/query.dart';
 import '../core/serialization.dart';
 import '../http/http_adapter.dart';
 import '../interceptors/interceptor.dart';
-import 'response_handler.dart';
+import 'error_message_extractor.dart';
 
 bool _defaultIsSuccessStatus(int statusCode) =>
     statusCode >= 200 && statusCode < 300;
@@ -20,7 +20,7 @@ class ApiClientConfig {
     this.authScheme = 'Bearer',
     this.maxRequestBodyBytes,
     this.maxResponseBodyBytes,
-    this.responseHandler,
+    this.errorMessageExtractor,
     this.interceptors = const [],
     this.adapter,
     this.defaultHeaders,
@@ -68,9 +68,9 @@ class ApiClientConfig {
   /// Rejects responses whose buffered body exceeds this many bytes.
   final int? maxResponseBodyBytes;
 
-  /// Extracts error messages from non-2xx responses. Defaults to
-  /// [ResponseHandler].
-  final ResponseHandlerInterface? responseHandler;
+  /// Builds the `HttpError` message for responses [isSuccessStatus] treats as
+  /// failures. Defaults to [DefaultErrorMessageExtractor] with [charset].
+  final ErrorMessageExtractor? errorMessageExtractor;
 
   /// Interceptors run in order, after the auto-configured auth interceptor.
   final List<Interceptor> interceptors;

@@ -215,7 +215,7 @@ void main() {
       () async {
         // On the ERROR path a corrupt body must not throw — the HttpError stands
         // on its own; the body is simply best-effort (null) and a message is
-        // synthesised by the ResponseHandler.
+        // synthesised by the DefaultErrorMessageExtractor.
         final c = _FixedClient(
           500,
           utf8.encode('<garbage not json'),
@@ -281,33 +281,86 @@ void main() {
     });
   });
 
-  group('ResponseHandler HTML classification', () {
-    const handler = ResponseHandler();
+  group('DefaultErrorMessageExtractor HTML classification', () {
+    const extractor = DefaultErrorMessageExtractor();
+    const invalid =
+        'The server returned an invalid response. Please try again later.';
+    String? extract(String body) => extractor.extract(
+      AdapterResponse(
+        statusCode: 500,
+        headers: const {},
+        bodyBytes: Uint8List.fromList(utf8.encode(body)),
+      ),
+      null,
+    );
 
     test('lowercase doctype is classified as HTML', () {
-      expect(
-        handler.isHtmlOrTextResponse('<!doctype html><html></html>'),
-        true,
-      );
+      expect(extract('<!doctype html><html></html>'), invalid);
     });
 
     test('uppercase HTML tag is classified as HTML', () {
-      expect(handler.isHtmlOrTextResponse('<HTML><body>x</body></HTML>'), true);
+      expect(extract('<HTML><body>x</body></HTML>'), invalid);
     });
 
     test('doctype with attributes is classified as HTML', () {
-      expect(
-        handler.isHtmlOrTextResponse('<!DOCTYPE html PUBLIC "...">'),
-        true,
-      );
+      expect(extract('<!DOCTYPE html PUBLIC "...">'), invalid);
     });
 
     test('JSON object is not classified as HTML', () {
-      expect(handler.isHtmlOrTextResponse('{"a":1}'), false);
+      expect(extract('{"a":1}'), isNot(invalid));
     });
   });
 
-  group('ResponseHandler — configured charset', () {
+  group('DefaultErrorMessageExtractor messages', () {
+    const extractor = DefaultErrorMessageExtractor();
+    String? extract(List<int> bytes, Object? body) => extractor.extract(
+      AdapterResponse(
+        statusCode: 400,
+        headers: const {},
+        bodyBytes: Uint8List.fromList(bytes),
+      ),
+      body,
+    );
+
+    test('message, then error, from the decoded body', () {
+      expect(extract(utf8.encode('{"message":"m"}'), {'message': 'm'}), 'm');
+      expect(extract(utf8.encode('{"error":"e"}'), {'error': 'e'}), 'e');
+      expect(
+        extract(utf8.encode('{"error":["a","b"]}'), {
+          'error': ['a', 'b'],
+        }),
+        'a, b',
+      );
+    });
+
+    test('raw-body fallback when the codec unwrapped the message away', () {
+      expect(
+        extract(utf8.encode('{"message":"outer","data":null}'), null),
+        'outer',
+      );
+    });
+
+    test('empty, unparseable and undecodable bodies', () {
+      expect(extract(const [], null), 'Server returned an empty response');
+      expect(
+        extract(utf8.encode('{not json at all'), null),
+        'Failed to parse the response. Please try again later.',
+      );
+      expect(
+        extract(const [0xC3, 0x28], null),
+        'Failed to process the response.',
+      );
+    });
+
+    test('a map without a message gets the unknown-error message', () {
+      expect(
+        extract(utf8.encode('{"a":1}'), {'a': 1}),
+        'An unknown error occurred.',
+      );
+    });
+  });
+
+  group('DefaultErrorMessageExtractor — configured charset', () {
     test('error messages decode with the configured charset', () async {
       final mock = MockAdapter();
       mock.on(

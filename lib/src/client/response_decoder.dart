@@ -4,9 +4,9 @@ import '../core/response_type.dart';
 import '../core/serialization.dart';
 import '../http/http_adapter.dart';
 
-/// True if [body] looks like HTML / plain text rather than JSON. Shared by the
-/// default `ResponseHandler` and [ResponseDecoder], so a custom handler cannot
-/// change how decode errors are worded.
+/// True if [body] looks like HTML / plain text rather than JSON. Shared by
+/// `DefaultErrorMessageExtractor` and [ResponseDecoder], so a custom extractor
+/// cannot change how decode errors are worded.
 bool looksLikeHtmlOrText(String body) {
   final t = body.trim();
   if (t.isEmpty) return false;
@@ -40,8 +40,9 @@ class ResponseDecoder {
   final ResponseJsonCodec jsonCodec;
   final bool Function(int statusCode) isSuccessStatus;
 
-  /// Message for a failed response; `null` falls back to `HTTP <status>`.
-  final String? Function(AdapterResponse res) errorMessage;
+  /// Message for a failed response, given its body decoded with [jsonCodec]
+  /// (`null` when empty or undecodable); `null` falls back to `HTTP <status>`.
+  final String? Function(AdapterResponse res, Object? body) errorMessage;
 
   /// The result for [res]. Never throws.
   ApiResult<T> read<T>(
@@ -51,7 +52,8 @@ class ResponseDecoder {
   ) {
     try {
       if (!isSuccessStatus(res.statusCode)) {
-        return failure<T>(res, body: _error<T>(res, type, decoder));
+        final json = _errorJson(res);
+        return _failure<T>(res, json, _error<T>(res, type, decoder, json));
       }
       final parsed = _success<T>(res, type, decoder);
       final T value;
@@ -78,16 +80,20 @@ class ResponseDecoder {
     }
   }
 
-  /// An [HttpError] failure for [res], carrying the informational [body].
-  Failure<T> failure<T>(AdapterResponse res, {Object? body}) => Failure<T>(
-    HttpError(
-      errorMessage(res) ?? 'HTTP ${res.statusCode}',
-      statusCode: res.statusCode,
-      body: body,
-      headers: res.headers,
-    ),
-    statusCode: res.statusCode,
-  );
+  /// An [HttpError] failure for [res], with no informational body.
+  Failure<T> failure<T>(AdapterResponse res) =>
+      _failure<T>(res, _errorJson(res), null);
+
+  Failure<T> _failure<T>(AdapterResponse res, Object? json, Object? body) =>
+      Failure<T>(
+        HttpError(
+          errorMessage(res, json) ?? 'HTTP ${res.statusCode}',
+          statusCode: res.statusCode,
+          body: body,
+          headers: res.headers,
+        ),
+        statusCode: res.statusCode,
+      );
 
   /// Body of a success response. Throws a [ParseError] when it cannot be
   /// decoded, so a decode failure is never reported as an unknown error.
@@ -116,6 +122,17 @@ class ResponseDecoder {
     }
   }
 
+  /// An error body decoded with [jsonCodec], or `null` when it is empty or
+  /// cannot be decoded. Decoded once per failure and shared by the message
+  /// extractor and [_error].
+  Object? _errorJson(AdapterResponse res) {
+    try {
+      return _json(res.bodyBytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Body of an error response. It is only informational (the failure is
   /// already an `HttpError`), so a missing, malformed, or HTML body degrades
   /// to `null`, and a failing [decoder] to the raw JSON.
@@ -123,6 +140,7 @@ class ResponseDecoder {
     AdapterResponse res,
     ResponseType type,
     T Function(Object json)? decoder,
+    Object? json,
   ) {
     switch (type) {
       case ResponseType.bytes:
@@ -134,17 +152,11 @@ class ResponseDecoder {
           return null;
         }
       case ResponseType.json:
-        final Object? parsed;
+        if (decoder == null || json == null) return json;
         try {
-          parsed = _json(res.bodyBytes);
-        } on ParseError {
-          return null;
-        }
-        if (decoder == null || parsed == null) return parsed;
-        try {
-          return decoder(parsed);
+          return decoder(json);
         } catch (_) {
-          return parsed;
+          return json;
         }
     }
   }

@@ -81,7 +81,7 @@ export 'src/core/serialization.dart';
 // Client
 export 'src/client/api_client.dart';
 export 'src/client/api_client_config.dart';
-export 'src/client/response_handler.dart';
+export 'src/client/error_message_extractor.dart';
 
 // Auth
 export 'src/auth/auth_interceptor.dart';

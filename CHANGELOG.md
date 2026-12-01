@@ -28,6 +28,14 @@
     directly, with the main constructor's defaults.
   * `OfflineAutoReplay`: use `OfflineSyncManager` with `onlineStream`.
   * `GraphQLException`: read `GraphQLResponse.errors`.
+* `ErrorMessageExtractor` replaces `ResponseHandlerInterface` and
+  `ResponseHandler`, and `ApiClientConfig.responseHandler` becomes
+  `errorMessageExtractor`. `extract(AdapterResponse response, Object? body)`
+  is called only for responses `isSuccessStatus` treats as failures; `body` is
+  decoded once with `responseJsonCodec` (`null` when empty or undecodable),
+  and returning `null` falls back to `HTTP <status>`.
+  `DefaultErrorMessageExtractor({charset})` keeps the 1.12 message rules.
+  `ResponseHandlerInterface.isHtmlOrTextResponse` is gone.
 
 ## 1.12.0
 

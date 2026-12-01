@@ -176,18 +176,27 @@ class _CountingQueueStore implements OfflineQueueStore {
 }
 
 // ---------------------------------------------------------------------------
-// Bespoke ResponseHandlerInterface — a custom error-message extractor.
+// Bespoke ErrorMessageExtractor — a custom error-message extractor.
 // ---------------------------------------------------------------------------
-class _ShoutingResponseHandler implements ResponseHandlerInterface {
-  @override
-  String? handleResponse(AdapterResponse response) {
-    if (response.statusCode >= 200 && response.statusCode < 300) return null;
-    return 'CUSTOM-HANDLER: ${response.statusCode}';
-  }
+class _ShoutingExtractor implements ErrorMessageExtractor {
+  final calls = <(int, Object?)>[];
 
   @override
-  bool isHtmlOrTextResponse(String responseBody) =>
-      responseBody.trimLeft().startsWith('<');
+  String? extract(AdapterResponse response, Object? body) {
+    calls.add((response.statusCode, body));
+    if (response.statusCode == 418) return null;
+    return 'CUSTOM-HANDLER: ${response.statusCode}';
+  }
+}
+
+/// Counts decodes, to prove the error body is decoded once.
+class _CountingCodec implements ResponseJsonCodec {
+  int decodes = 0;
+  @override
+  Object? decode(String source) {
+    decodes++;
+    return const DefaultResponseJsonCodec().decode(source);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -407,21 +416,89 @@ void main() {
     );
   });
 
-  group('LSP: ResponseHandlerInterface substitutability', () {
-    test('a custom response handler shapes the error message', () async {
+  group('LSP: ErrorMessageExtractor substitutability', () {
+    test('a custom extractor shapes the error message', () async {
       final adapter = _ScriptedAdapter(
         (req) => _json(500, {'message': 'ignored by custom handler'}),
       );
+      final extractor = _ShoutingExtractor();
       final client = ApiClient(
         ApiClientConfig(
           baseUrl: 'https://x.test',
           adapter: adapter,
-          responseHandler: _ShoutingResponseHandler(),
+          errorMessageExtractor: extractor,
         ),
       );
       final res = await client.get<Map<String, dynamic>>('boom');
       expect(res.isFailure, isTrue);
       expect(res.errorMessage, 'CUSTOM-HANDLER: 500');
+      expect(extractor.calls.single.$2, {
+        'message': 'ignored by custom handler',
+      });
+    });
+
+    test('is called only for failures, with the body decoded once', () async {
+      final adapter = _ScriptedAdapter(
+        (req) => req.url.path.endsWith('ok')
+            ? _json(299, const {'ok': true})
+            : _json(200, const {'no': 'pe'}),
+      );
+      final extractor = _ShoutingExtractor();
+      final codec = _CountingCodec();
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          errorMessageExtractor: extractor,
+          responseJsonCodec: codec,
+          // 299 is a success and 200 a failure, so the extractor follows the
+          // client's rule rather than 2xx.
+          isSuccessStatus: (c) => c == 299,
+        ),
+      );
+      expect((await client.get<dynamic>('ok')).isSuccess, isTrue);
+      expect(extractor.calls, isEmpty);
+
+      codec.decodes = 0;
+      final res = await client.get<dynamic>('bad');
+      expect(res.errorMessage, 'CUSTOM-HANDLER: 200');
+      expect(extractor.calls.single.$1, 200);
+      expect(extractor.calls.single.$2, {'no': 'pe'});
+      expect(codec.decodes, 1);
+      expect((res.error! as HttpError).body, {'no': 'pe'});
+    });
+
+    test('a null message falls back to the built-in one', () async {
+      final adapter = _ScriptedAdapter((req) => _json(418, const {}));
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          errorMessageExtractor: _ShoutingExtractor(),
+        ),
+      );
+      final res = await client.get<dynamic>('tea');
+      expect(res.errorMessage, 'HTTP 418');
+    });
+
+    test('an undecodable body reaches the extractor as null', () async {
+      final adapter = _ScriptedAdapter(
+        (req) => AdapterResponse(
+          statusCode: 500,
+          headers: const {'content-type': 'application/json'},
+          bodyBytes: Uint8List.fromList(utf8.encode('{not json')),
+        ),
+      );
+      final extractor = _ShoutingExtractor();
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          errorMessageExtractor: extractor,
+        ),
+      );
+      await client.get<dynamic>('x');
+      expect(extractor.calls.single, (500, null));
     });
   });
 

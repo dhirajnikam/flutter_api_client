@@ -18,12 +18,10 @@ class _EnvelopeCodec implements ResponseJsonCodec {
       (jsonDecode(source) as Map<String, dynamic>)['data'];
 }
 
-/// Custom handler with its own (different) HTML rule and no message logic.
-class _NullHandler implements ResponseHandlerInterface {
+/// Custom extractor with no message logic: every failure falls back.
+class _NullExtractor implements ErrorMessageExtractor {
   @override
-  String? handleResponse(AdapterResponse response) => null;
-  @override
-  bool isHtmlOrTextResponse(String responseBody) => false;
+  String? extract(AdapterResponse response, Object? body) => null;
 }
 
 class _Row {
@@ -49,7 +47,7 @@ class _Row {
   final Object Function(Object json)? decoder;
   final bool Function(int) rule;
   final ResponseJsonCodec codec;
-  final ResponseHandlerInterface? handler;
+  final ErrorMessageExtractor? handler;
   final _Cast cast;
   final void Function(ApiResult<Object?> r) expect;
 }
@@ -117,7 +115,7 @@ final _rows = <_Row>[
     'custom handler returning null falls back to HTTP n',
     status: 503,
     body: '{"message":"x"}',
-    handler: _NullHandler(),
+    handler: _NullExtractor(),
     expect: _http('HTTP 503', body: {'message': 'x'}),
   ),
 
@@ -150,7 +148,7 @@ final _rows = <_Row>[
     status: 200,
     body: '<!doctype html><html></html>',
     contentType: 'text/html',
-    handler: _NullHandler(),
+    handler: _NullExtractor(),
     expect: _parse('Expected JSON response body but received text/html.'),
   ),
   _Row(
@@ -239,14 +237,12 @@ void main() {
   group('ResponseDecoder.read', () {
     for (final row in _rows) {
       test(row.name, () {
-        final handler =
-            row.handler ??
-            ResponseHandler(jsonCodec: row.codec, isSuccessStatus: row.rule);
+        final handler = row.handler ?? const DefaultErrorMessageExtractor();
         final reader = ResponseDecoder(
           charset: const Utf8Charset(),
           jsonCodec: row.codec,
           isSuccessStatus: row.rule,
-          errorMessage: handler.handleResponse,
+          errorMessage: handler.extract,
         );
         final body = row.body;
         final res = AdapterResponse(
