@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_api_client/flutter_api_client.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
@@ -246,6 +247,42 @@ void main() {
 
       // The attempt count actually advances, so maxAttempts can dead-letter.
       expect((await queue.peekAll()).single.attempts, 2);
+    });
+
+    // The replay mark must survive the retry interceptor's backoff timers.
+    test('a replay retried with backoff is still not re-queued', () {
+      fakeAsync((clock) {
+        final server = _FlakyServer(); // offline
+        final queue = InMemoryOfflineQueueStore();
+        final client = ApiClient(
+          ApiClientConfig(
+            baseUrl: 'https://api.example.com',
+            adapter: server,
+            interceptors: [
+              OfflineQueueInterceptor(store: queue),
+              RetryInterceptor(
+                policy: RetryPolicy(
+                  baseDelay: const Duration(seconds: 1),
+                  useJitter: false,
+                  safeMethods: const {'PUT'},
+                ),
+              ),
+            ],
+          ),
+        );
+        client.put<dynamic>('todos/1', const {'title': 'x'});
+        clock.elapse(const Duration(minutes: 1));
+        expect(queue.length, completion(1));
+        clock.flushMicrotasks();
+
+        OfflineQueueReplayer(store: queue, client: client).replay();
+        clock.elapse(const Duration(minutes: 1));
+        late List<QueuedRequest> left;
+        queue.peekAll().then((v) => left = v);
+        clock.flushMicrotasks();
+        expect(left, hasLength(1), reason: 'the replay must not duplicate');
+        expect(left.single.attempts, 1);
+      });
     });
 
     test('attempts accumulate so a poison request is eventually dropped',

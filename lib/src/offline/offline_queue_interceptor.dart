@@ -1,10 +1,9 @@
 import '../core/api_exception.dart';
 import '../core/error_classification.dart';
-import '../core/headers.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/internal_headers.dart';
 import 'offline_queue.dart';
-import 'queued_request_factory.dart';
+import 'outbox.dart';
 
 /// Detects network errors on mutating requests and stores them for replay.
 class OfflineQueueInterceptor extends Interceptor {
@@ -55,28 +54,26 @@ class OfflineQueueInterceptor extends Interceptor {
   ) async {
     if (!methods.contains(req.method.toUpperCase())) return RejectResult(error);
     if (!error.isTransient) return RejectResult(error);
-    // A failed replay must not be re-queued here: OfflineQueueReplayer owns
-    // re-enqueueing (see offlineReplayHeader).
-    if (headerValue(req.headers, offlineReplayHeader) != null) {
-      return RejectResult(error);
-    }
-    // Multipart payloads (streams/files) cannot be serialized into the queue
-    // or faithfully replayed later, so they are never queued.
+    // A replay or a mutate() send is queued by its caller, never here.
+    if (isOwnedByOutbox) return RejectResult(error);
+    // Never queueable (see captureWrite): skip the probe and callbacks.
     if (req.isMultipart) return RejectResult(error);
     final online = isOnline == null ? false : await isOnline!();
     if (online) return RejectResult(error);
-    final queued = newQueuedRequest(
+    final queued = captureWrite(
       method: req.method,
       endpoint: req.endpoint,
       headers: req.headers,
       isCredential: (name) => isCredentialHeader(req, name),
       includeToken: req.options.includeToken,
       body: req.data,
+      isMultipart: req.isMultipart,
       queryParameters: req.options.queryParameters,
       baseUrlOverride: req.options.baseUrlOverride,
       priority: priorityOf?.call(req) ?? 0,
       replaySafety: replaySafetyOf?.call(req) ?? ReplaySafety.atLeastOnce,
     );
+    if (queued == null) return RejectResult(error);
     // Never let a queueing failure mask the network error the caller needs to
     // see: if the store throws (e.g. a persistent store cannot JSON-encode
     // the body, or the disk write fails), the request is simply not queued

@@ -2,9 +2,9 @@ import '../core/headers.dart';
 import '../http/http_adapter.dart';
 import 'interceptor.dart';
 
-/// Every header starting with this prefix is reserved for coordination inside
-/// the client. Such request headers are never sent to the origin, persisted,
-/// or counted as part of a request's identity.
+/// Every header starting with this prefix is reserved by the client. No
+/// bundled interceptor sets one on a request; one a caller supplies is never
+/// sent to the origin, persisted, or counted as part of a request's identity.
 const String internalHeaderPrefix = 'x-fac-';
 
 /// Whether [name] is a reserved internal header. Matched case-insensitively.
