@@ -41,6 +41,26 @@
   failed, including for dedup followers that share such a response. The
   `x-fac-cache-hit` response header is no longer added (silent change); read
   `fromCache` instead. A `cacheOnly` miss is still a 504 `Failure`.
+* The package owns the interceptor order. `ApiClientConfig` (and
+  `.withToken` / `.withStorage` / `.test`) takes the bundled interceptors in
+  typed slots: `dedup:`, `cache:`, `offlineQueue:`, `circuitBreaker:` and
+  `retry:`. The chain is fixed, outermost first: auth → `interceptors` →
+  dedup → cache → offline queue → circuit breaker → retry →
+  `attemptInterceptors` → transport (silent change for apps that listed the
+  bundled interceptors in another order).
+* `interceptors:` takes only custom interceptors, and they run once per call
+  (again only when an auth refresh restarts the call), before dedup and cache,
+  so headers they add count in the cache and dedup key. The new
+  `attemptInterceptors:` run on every retry attempt, next to the transport:
+  put `PrettyLogger`, `CurlLogger` and request signing there.
+* A `DedupInterceptor`, `CacheInterceptor`, `OfflineQueueInterceptor`,
+  `CircuitBreakerInterceptor` or `RetryInterceptor` (or a subclass) in
+  `interceptors:` or `attemptInterceptors:` throws an `ArgumentError` naming
+  the slot to use, when the `ApiClientConfig` is built.
+* `OfflineQueueInterceptor` no longer tracks the copy it queued per retry
+  attempt (1.12's `onResponse` override is gone). In its slot it sees only a
+  call's final error, so a write is queued at most once per call and never
+  after a retry delivered it, a cancel ended it, or the server answered.
 
 ## 1.12.0
 
