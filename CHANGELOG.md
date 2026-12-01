@@ -1,4 +1,8 @@
-## 2.0.0 (unreleased)
+## 2.0.0
+
+**Release Date**: 2026-12-02  
+**Type**: Major Release (fixed interceptor order, offline outbox, ErrorMessageExtractor)  
+**Breaking Changes**: Yes. See [MIGRATION.md](MIGRATION.md).
 
 Upgrading from 1.x: see [MIGRATION.md](MIGRATION.md). `dart fix --apply`
 makes the renames (the package ships `lib/fix_data.yaml`); the guide covers
