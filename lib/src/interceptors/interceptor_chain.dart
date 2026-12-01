@@ -1,4 +1,5 @@
 import '../core/api_exception.dart';
+import '../core/error_classification.dart';
 import '../http/http_adapter.dart';
 import 'interceptor.dart';
 
@@ -51,6 +52,8 @@ class InterceptorChain {
       );
     }
 
+    // A fresh attempt: whatever the previous one recorded no longer applies.
+    request.extra[sendStateKey] = null;
     InterceptedRequest current = request;
     for (final i in interceptors) {
       InterceptorResult r;
@@ -71,6 +74,7 @@ class InterceptorChain {
     }
 
     AdapterResponse response;
+    current.extra[sendStateKey] = SendState.maybeSent;
     try {
       response = await transport(current);
     } on ApiException catch (e) {

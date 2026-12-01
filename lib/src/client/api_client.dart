@@ -12,6 +12,7 @@ import '../http/http_stream_response.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/interceptor_chain.dart';
 import '../interceptors/internal_headers.dart';
+import '../interceptors/seeded_extra.dart';
 import 'response_handler.dart';
 import 'api_client_config.dart';
 import 'response_decoder.dart';
@@ -93,10 +94,14 @@ class ApiClient implements ApiClientInterface {
   ApiClient(ApiClientConfig config)
       : _config = config,
         _adapter = config.adapter ?? DefaultHttpAdapter(),
-        // Only the default handler gets the configured charset; a caller's
-        // own handler is used verbatim.
-        _responseHandler =
-            config.responseHandler ?? ResponseHandler(charset: config.charset),
+        // Only the default handler gets the configured charset, codec and
+        // success rule; a caller's own handler is used verbatim.
+        _responseHandler = config.responseHandler ??
+            ResponseHandler(
+              charset: config.charset,
+              jsonCodec: config.responseJsonCodec,
+              isSuccessStatus: config.isSuccessStatus,
+            ),
         _chain = InterceptorChain([
           ..._autoAuthInterceptor(config),
           ...config.interceptors,
@@ -110,7 +115,8 @@ class ApiClient implements ApiClientInterface {
   late final _decoder = ResponseDecoder(
     charset: _config.charset,
     jsonCodec: _config.responseJsonCodec,
-    handler: _responseHandler,
+    isSuccessStatus: _config.isSuccessStatus,
+    errorMessage: _responseHandler.handleResponse,
   );
 
   static List<Interceptor> _autoAuthInterceptor(ApiClientConfig c) {
@@ -152,37 +158,11 @@ class ApiClient implements ApiClientInterface {
           options: options,
           transport: _transport,
         );
-        final responseType = options?.responseType ?? ResponseType.json;
-        try {
-          if (!_config.isSuccessStatus(res.statusCode)) {
-            return _httpFailure(
-              res,
-              body: _decoder.error<T>(res, responseType, decoder),
-            );
-          }
-          final parsed = _decoder.success<T>(res, responseType, decoder);
-          final T value;
-          try {
-            value = parsed as T;
-          } on TypeError catch (e, st) {
-            // No decoder was supplied (or it returned the wrong shape) and the
-            // raw JSON does not match the requested type `T`. This is a parse /
-            // contract failure, not an "unknown" error.
-            throw ParseError(
-              'Response body could not be cast to the expected type. '
-              'Supply a `decoder` for non-primitive types.',
-              cause: e,
-              stackTrace: st,
-            );
-          }
-          return Success<T>(
-            value,
-            statusCode: res.statusCode,
-            headers: res.headers,
-          );
-        } on ApiException catch (e) {
-          return Failure<T>(e, statusCode: res.statusCode);
-        }
+        return _decoder.read<T>(
+          res,
+          options?.responseType ?? ResponseType.json,
+          decoder,
+        );
       });
 
   @override
@@ -322,15 +302,7 @@ class ApiClient implements ApiClientInterface {
     }
   }
 
-  Failure<T> _httpFailure<T>(AdapterResponse res, {Object? body}) => Failure<T>(
-        HttpError(
-          _responseHandler.handleResponse(res) ?? 'HTTP ${res.statusCode}',
-          statusCode: res.statusCode,
-          body: body,
-          headers: res.headers,
-        ),
-        statusCode: res.statusCode,
-      );
+  Failure<T> _httpFailure<T>(AdapterResponse res) => _decoder.failure<T>(res);
 
   Future<AdapterResponse> _run(
     String method,
@@ -350,9 +322,15 @@ class ApiClient implements ApiClientInterface {
         options: resolvedOptions,
         data: data,
         isMultipart: isMultipart,
+        extra: _seed(options),
       ),
       transport: transport,
     );
+  }
+
+  static Map<Object, Object?>? _seed(RequestOptions? options) {
+    final seed = options == null ? null : seededExtra[options];
+    return seed == null ? null : Map.of(seed);
   }
 
   Future<AdapterResponse> _transport(InterceptedRequest req) =>

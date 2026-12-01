@@ -34,3 +34,17 @@ spec → http only        gen → nothing        websocket → nothing
   packages that need a newer Flutter (the example keeps `material.dart` for this).
 - `example/lib/*.g.dart` are generated and checked in; CI fails if they drift.
 - `doc/` is excluded from the published package (`.pubignore`).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in this repo's GitHub Issues, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

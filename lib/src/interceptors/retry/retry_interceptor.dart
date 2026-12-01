@@ -53,7 +53,7 @@ class RetryInterceptor extends Interceptor {
       return RejectResult(NetworkError(
         error.message,
         // One hop to the transport cause; a breaker rejection has none, so it
-        // becomes the cause itself (the breaker follows it to spot its own).
+        // becomes the cause itself.
         cause: error.cause ?? error,
         stackTrace: error.stackTrace,
       ));

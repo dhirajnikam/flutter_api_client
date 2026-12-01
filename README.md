@@ -713,6 +713,13 @@ Pass interceptors to `ApiClientConfig.interceptors`. They run in
 > coalesce onto the retried result (fewer network hits). With retry ahead of
 > dedup, followers are released on the pre-retry failure and re-issue
 > independently (still correct, just more network hits).
+>
+> Place `OfflineQueueInterceptor` **before** `RetryInterceptor` too, if your
+> retry policy retries writes (`safeMethods` including `PUT`/`DELETE`/…). Then
+> only the final failure is queued. With retry ahead of it, a failed attempt is
+> queued once and the copy is removed if a later attempt reaches the server, but
+> a sync pass during the retry backoff, a cancel during the backoff, or a
+> drain-only store can still leave that copy to be sent.
 
 Each interceptor overrides one or more of:
 

@@ -1,3 +1,65 @@
+## 1.12.0
+
+**Release Date**: 2026-12-01  
+**Type**: Minor Release (offline outbox, typed cache provenance, one response reader)  
+**Breaking Changes**: None. `OfflineQueueReplayer.pendingCount` is a new
+member, so a class that `implements OfflineQueueReplayer` must add it.
+
+### Added
+
+* `OfflineQueueReplayer.pendingCount`: how many queued requests the next pass
+  would try.
+* `ResponseHandler` takes optional `jsonCodec` and `isSuccessStatus`;
+  `ApiClient` passes its config values to the default handler.
+
+### Changed
+
+* Replays and `mutate` sends are no longer marked with the internal
+  `x-fac-offline-replay` request header. Caller-supplied `x-fac-*` headers are
+  still never sent or persisted.
+* `x-fac-cache-hit` is still added to cache-produced responses, but is
+  informational only; no interceptor reads it any more.
+* `CircuitBreakerInterceptor` recognises its own fail-fast rejection by an
+  internal per-attempt send state instead of tracking the error object, so it
+  no longer depends on how `RetryInterceptor` re-wraps it. No behaviour change.
+
+### Deprecated
+
+* `ResponseHandlerInterface.isHtmlOrTextResponse`: no longer called by
+  `ApiClient`. To be removed from the interface in 2.0.0.
+
+### Fixed
+
+* `OfflineMutations.mutate` through a client that also has
+  `OfflineQueueInterceptor` queued a failed write twice (once per layer); the
+  write is now queued once, by `mutate`, into its own store. The interceptor's
+  `onQueued` does not fire for it.
+* `mutate` rejects an unsupported method before running `apply`, and a queued
+  mutation keeps the request's `extraHeaders`, like an intercepted write.
+* With a custom `isSuccessStatus` that treats a 2xx as a failure, the default
+  `ResponseHandler` now applies its usual failure messages (the body's
+  `message` / `error`, "Server returned an empty response", "An unknown error
+  occurred.", …) instead of a generic `HTTP <status>`.
+* The default `ResponseHandler` reads error bodies with the configured
+  `responseJsonCodec` instead of `jsonDecode`, so a non-JSON codec gets real
+  error messages. If an unwrapping codec drops the message, the handler falls
+  back to the `message` / `error` on the raw body.
+* The "received text/html" parse-error wording no longer depends on a custom
+  handler's `isHtmlOrTextResponse`.
+* With `OfflineQueueInterceptor` below a `RetryInterceptor` that retries
+  writes, every failed attempt queued its own copy, and a write the retry
+  delivered stayed queued and was replayed. The write is now queued once
+  (`onQueued` fires once), and the copy is removed when a later attempt gets a
+  response from the server or fails for good (e.g. is cancelled in flight).
+  A copy can still be sent with a drain-only store, after a sync pass during
+  the retry backoff, or when the request is cancelled during the backoff; put
+  `OfflineQueueInterceptor` before `RetryInterceptor` to avoid all three.
+* An origin response that happens to carry an `x-fac-cache-hit` header is no
+  longer mistaken for a cache-served one: `RetryInterceptor` retries it,
+  `CacheInterceptor` caches it, and `CircuitBreakerInterceptor` counts it. The
+  bundled interceptors now recognise cache-produced responses by an internal
+  type instead of the header.
+
 ## 1.11.0
 
 **Release Date**: 2026-11-23  

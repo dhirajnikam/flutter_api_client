@@ -39,6 +39,28 @@ ApiClient _client(MockAdapter mock) => ApiClient(
     );
 
 void main() {
+  test('pendingCount reads either store shape without draining it', () async {
+    final peekable = InMemoryOfflineQueueStore();
+    await peekable.enqueue(QueuedRequest(
+        id: 'a',
+        method: 'PUT',
+        endpoint: 'x',
+        headers: const {},
+        createdAt: DateTime(2024)));
+    final client = _client(MockAdapter());
+    expect(
+        await OfflineQueueReplayer(store: peekable, client: client)
+            .pendingCount,
+        1);
+    expect(await peekable.length, 1);
+
+    final drainOnly = _ThrowOnEnqueueStore(const []);
+    expect(
+        await OfflineQueueReplayer(store: drainOnly, client: client)
+            .pendingCount,
+        0);
+  });
+
   // ===========================================================================
   // Offline queue ordering, attempt counting, dead-lettering,
   //   and re-enqueue-failure survival.

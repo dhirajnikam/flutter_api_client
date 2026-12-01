@@ -87,12 +87,6 @@ class CircuitBreakerInterceptor extends Interceptor {
 
   static final _probeKey = Object();
 
-  /// Rejections this breaker fabricated itself, so the chain's own onError pass
-  /// over this interceptor does not count a fail-fast rejection as another
-  /// origin failure. Weak: a rejection retried by an interceptor below this one
-  /// never comes back here, and must not be held forever.
-  final Expando<bool> _synthetic = Expando();
-
   /// Current state of the circuit for [host] (as produced by the request's
   /// resolved base URL). Reads do not advance the open→halfOpen transition.
   CircuitState stateFor(String host) =>
@@ -163,7 +157,12 @@ class CircuitBreakerInterceptor extends Interceptor {
     InterceptedRequest req,
     ApiException error,
   ) async {
-    if (_isSynthetic(error)) return RejectResult(error);
+    // An attempt that never reached the transport — this breaker's own
+    // fail-fast rejection, however an interceptor below re-wraps the error —
+    // says nothing about the origin.
+    if (req.extra[sendStateKey] == SendState.neverSent) {
+      return RejectResult(error);
+    }
     if (error.isTransient) _record(req, failure: true);
     // CancelError and every other error type says nothing about origin
     // health; leave the circuit untouched.
@@ -171,22 +170,12 @@ class CircuitBreakerInterceptor extends Interceptor {
   }
 
   InterceptorResult _rejectFast(InterceptedRequest req) {
-    final err = NetworkError(
+    req.extra[sendStateKey] = SendState.neverSent;
+    return RejectResult(NetworkError(
       'Circuit breaker open for ${_key(req)}: failing fast '
       '(origin marked down after $failureThreshold consecutive failures).',
       sent: false,
-    );
-    _synthetic[err] = true;
-    return RejectResult(err);
-  }
-
-  /// Follows `cause`, since `RetryInterceptor` re-wraps a fail-fast rejection
-  /// (as `sent: true`) when an earlier attempt may have reached the server.
-  bool _isSynthetic(Object? error) {
-    for (var e = error; e is ApiException; e = e.cause) {
-      if (_synthetic[e] ?? false) return true;
-    }
-    return false;
+    ));
   }
 
   void _record(InterceptedRequest req, {required bool failure}) {

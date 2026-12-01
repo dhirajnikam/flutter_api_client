@@ -1,10 +1,12 @@
 import '../core/api_exception.dart';
 import '../core/error_classification.dart';
-import '../core/headers.dart';
+import '../http/http_adapter.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/internal_headers.dart';
 import 'offline_queue.dart';
-import 'queued_request_factory.dart';
+import 'outbox.dart';
+
+final Object _queuedIdKey = Object();
 
 /// Detects network errors on mutating requests and stores them for replay.
 class OfflineQueueInterceptor extends Interceptor {
@@ -48,35 +50,69 @@ class OfflineQueueInterceptor extends Interceptor {
   /// than dropping it.
   final ReplaySafety Function(InterceptedRequest req)? replaySafetyOf;
 
+  /// When an earlier attempt of this request was queued and a later attempt
+  /// (an outer RetryInterceptor's) got a response, the server has the write:
+  /// drop the queued copy so a replay does not send it again.
+  ///
+  // ponytail: best effort only. A drain-only store may not support remove,
+  // a sync pass that already took the record during the retry backoff still
+  // sends it, and a cancel during the backoff never reaches this interceptor. Put OfflineQueueInterceptor outside RetryInterceptor
+  // to avoid both.
+  @override
+  Future<InterceptorResult> onResponse(
+    InterceptedRequest req,
+    AdapterResponse res,
+  ) async {
+    await _dropQueuedCopy(req);
+    return ResolveResult(res);
+  }
+
+  Future<void> _dropQueuedCopy(InterceptedRequest req) async {
+    final id = req.extra[_queuedIdKey];
+    if (id is! String) return;
+    req.extra[_queuedIdKey] = null;
+    try {
+      await store.remove(id);
+    } catch (_) {
+      // The caller's response or error still goes through.
+    }
+  }
+
   @override
   Future<InterceptorResult> onError(
     InterceptedRequest req,
     ApiException error,
   ) async {
     if (!methods.contains(req.method.toUpperCase())) return RejectResult(error);
-    if (!error.isTransient) return RejectResult(error);
-    // A failed replay must not be re-queued here: OfflineQueueReplayer owns
-    // re-enqueueing (see offlineReplayHeader).
-    if (headerValue(req.headers, offlineReplayHeader) != null) {
+    if (!error.isTransient) {
+      // A later attempt ended for good (e.g. cancelled): the queued copy of an
+      // earlier attempt must not be replayed behind the caller's back.
+      await _dropQueuedCopy(req);
       return RejectResult(error);
     }
-    // Multipart payloads (streams/files) cannot be serialized into the queue
-    // or faithfully replayed later, so they are never queued.
+    // A replay or a mutate() send is queued by its caller, never here.
+    if (isOwnedByOutbox(req)) return RejectResult(error);
+    // An earlier attempt of this request (a retry by an outer
+    // RetryInterceptor) is already queued: keep that one record.
+    if (req.extra[_queuedIdKey] != null) return RejectResult(error);
+    // Never queueable (see captureWrite): skip the probe and callbacks.
     if (req.isMultipart) return RejectResult(error);
     final online = isOnline == null ? false : await isOnline!();
     if (online) return RejectResult(error);
-    final queued = newQueuedRequest(
+    final queued = captureWrite(
       method: req.method,
       endpoint: req.endpoint,
       headers: req.headers,
       isCredential: (name) => isCredentialHeader(req, name),
       includeToken: req.options.includeToken,
       body: req.data,
+      isMultipart: req.isMultipart,
       queryParameters: req.options.queryParameters,
       baseUrlOverride: req.options.baseUrlOverride,
       priority: priorityOf?.call(req) ?? 0,
       replaySafety: replaySafetyOf?.call(req) ?? ReplaySafety.atLeastOnce,
     );
+    if (queued == null) return RejectResult(error);
     // Never let a queueing failure mask the network error the caller needs to
     // see: if the store throws (e.g. a persistent store cannot JSON-encode
     // the body, or the disk write fails), the request is simply not queued
@@ -86,6 +122,9 @@ class OfflineQueueInterceptor extends Interceptor {
     } catch (_) {
       return RejectResult(error);
     }
+    // Retries copy extra, so a later attempt sees this and the record can be
+    // dropped if that attempt reaches the server (see onResponse).
+    req.extra[_queuedIdKey] = queued.id;
     if (onQueued != null) {
       try {
         onQueued!(queued);

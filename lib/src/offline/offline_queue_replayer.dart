@@ -6,7 +6,7 @@ import '../core/error_classification.dart';
 import '../core/api_result.dart';
 import '../core/request_options.dart';
 import 'offline_queue.dart';
-import 'queued_request_factory.dart';
+import 'outbox.dart';
 
 /// What happened to a single request during a replay pass.
 enum ReplayOutcome {
@@ -164,12 +164,15 @@ class OfflineQueueReplayer {
     return pass;
   }
 
+  late final _outbox = OutboxStore(store);
+
+  /// Number of queued requests the next [replay] pass would try. Unlike
+  /// `store.length`, a record a peekable store cannot read back is not
+  /// counted, since no pass can send it.
+  Future<int> get pendingCount => _outbox.pendingCount;
+
   Future<OfflineReplayReport> _replayPass() async {
-    final s = store;
-    // A peekable store keeps every record until it is removed; a drain-only
-    // store has already handed them all over.
-    final persisted = s is PeekableOfflineQueueStore;
-    final pending = persisted ? await s.peekAll() : await s.drain();
+    final pending = await _outbox.take();
     if (compare != null) pending.sort(compare!);
     var succeeded = 0;
     var reEnqueued = 0;
@@ -178,10 +181,10 @@ class OfflineQueueReplayer {
     for (var i = 0; i < pending.length; i++) {
       final request = pending[i];
       final atMostOnce = request.replaySafety == ReplaySafety.atMostOnce;
-      var stored = persisted;
+      var stored = true;
       Future<void> remove() async {
         if (!stored) return;
-        await store.remove(request.id);
+        await _outbox.remove(request.id);
         stored = false;
       }
 
@@ -262,7 +265,7 @@ class OfflineQueueReplayer {
         // The store could not re-persist it. Count it and carry on so the
         // remaining requests are still processed. A failed write may still
         // have left a record behind, so remove again.
-        stored = persisted && !atMostOnce;
+        stored = !atMostOnce;
         try {
           await remove();
         } catch (_) {
@@ -277,17 +280,15 @@ class OfflineQueueReplayer {
       await onOutcome?.call(request, ReplayOutcome.reEnqueued);
       if (haltOnFailure) {
         // A drain-only store already handed the tail over; put it back.
-        if (!persisted) {
-          for (final rest in pending.skip(i + 1)) {
-            try {
-              await store.enqueue(rest);
-            } catch (_) {
-              // Could not be put back, so it is lost: report it like any
-              // other dropped write and keep restoring the others.
-              deadLettered++;
-              _notifyDeadLetter(rest, null);
-              await onOutcome?.call(rest, ReplayOutcome.deadLettered);
-            }
+        for (final rest in pending.skip(i + 1)) {
+          try {
+            await _outbox.putBack(rest);
+          } catch (_) {
+            // Could not be put back, so it is lost: report it like any
+            // other dropped write and keep restoring the others.
+            deadLettered++;
+            _notifyDeadLetter(rest, null);
+            await onOutcome?.call(rest, ReplayOutcome.deadLettered);
           }
         }
         break;
@@ -311,15 +312,19 @@ class OfflineQueueReplayer {
     }
   }
 
+  // Owned by the outbox: this replayer re-enqueues a failure itself, so an
+  // OfflineQueueInterceptor on [client] must not queue it again.
   Future<ApiResult<dynamic>> _send(QueuedRequest r) => client.request<dynamic>(
         r.method,
         r.endpoint,
         data: sendableBody(r.method, r.body),
-        options: RequestOptions(
-          headers: {...r.headers, offlineReplayHeader: '1'},
-          queryParameters: r.queryParameters,
-          baseUrlOverride: r.baseUrlOverride,
-          includeToken: r.includeToken,
+        options: ownedByOutbox(
+          RequestOptions(
+            headers: r.headers,
+            queryParameters: r.queryParameters,
+            baseUrlOverride: r.baseUrlOverride,
+            includeToken: r.includeToken,
+          ),
         ),
       );
 }
