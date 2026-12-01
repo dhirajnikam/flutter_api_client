@@ -1,3 +1,18 @@
+## 2.0.0 (unreleased)
+
+### Breaking
+
+* The SDK floor is Dart 3.12 / Flutter 3.44.5 (`sdk: ^3.12.0`,
+  `flutter: ">=3.44.5"`).
+* `AdapterResponse`, `RetryPolicy` and `CachePolicy` (with `CacheMode`) moved
+  to `lib/src/core/`. They are still exported from
+  `package:flutter_api_client/flutter_api_client.dart`; only deep `src/`
+  imports need updating.
+* `RequestOptions.retryPolicy` is typed `RetryPolicy?` and
+  `RequestOptions.cachePolicy` is typed `CachePolicy?`.
+* `RetryPolicyInterface` and `CachePolicyInterface` are removed. Use
+  `RetryPolicy` and `CachePolicy`.
+
 ## 1.12.0
 
 **Release Date**: 2026-12-01  

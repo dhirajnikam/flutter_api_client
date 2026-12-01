@@ -1,13 +1,12 @@
 import 'dart:math';
 
-import '../../core/api_exception.dart';
-import '../../core/error_classification.dart';
-import '../../core/policies.dart';
-import '../../http/http_adapter.dart';
-import '../../core/headers.dart';
+import 'adapter_response.dart';
+import 'api_exception.dart';
+import 'error_classification.dart';
+import 'headers.dart';
 
 /// Decides whether and when to retry a failed request.
-class RetryPolicy implements RetryPolicyInterface {
+class RetryPolicy {
   RetryPolicy({
     this.maxAttempts = 3,
     this.baseDelay = const Duration(milliseconds: 200),

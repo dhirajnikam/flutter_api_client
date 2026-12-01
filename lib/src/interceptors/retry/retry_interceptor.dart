@@ -3,7 +3,7 @@ import '../../core/error_classification.dart';
 import '../../http/http_adapter.dart';
 import '../interceptor.dart';
 import '../internal_headers.dart';
-import 'retry_policy.dart';
+import '../../core/retry_policy.dart';
 
 /// Retries failed requests according to a [RetryPolicy].
 class RetryInterceptor extends Interceptor {
@@ -65,10 +65,8 @@ class RetryInterceptor extends Interceptor {
     return RejectResult(error);
   }
 
-  RetryPolicy _policyFor(InterceptedRequest req) {
-    final override = req.options.retryPolicy;
-    return override is RetryPolicy ? override : policy;
-  }
+  RetryPolicy _policyFor(InterceptedRequest req) =>
+      req.options.retryPolicy ?? policy;
 
   /// The attempt number, and whether an earlier attempt may have reached the
   /// server.

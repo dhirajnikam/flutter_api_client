@@ -1,10 +1,8 @@
-import '../../core/policies.dart';
-
 /// How a request interacts with the cache.
 enum CacheMode { networkFirst, cacheFirst, staleWhileRevalidate, cacheOnly }
 
 /// How the [CacheInterceptor] should treat a given request.
-class CachePolicy implements CachePolicyInterface {
+class CachePolicy {
   const CachePolicy({
     required this.mode,
     this.ttl = _defaultTtl,

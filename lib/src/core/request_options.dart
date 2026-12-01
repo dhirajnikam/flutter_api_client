@@ -1,5 +1,6 @@
+import 'cache_policy.dart';
 import 'cancel_token.dart';
-import 'policies.dart';
+import 'retry_policy.dart';
 import 'response_type.dart';
 
 /// Callback used for upload / download progress.
@@ -57,11 +58,11 @@ class RequestOptions {
   /// Called as response body bytes are received.
   final ProgressCallback? onReceiveProgress;
 
-  /// Override retry policy for this request. Pass a `RetryPolicy`.
-  final RetryPolicyInterface? retryPolicy;
+  /// Override retry policy for this request.
+  final RetryPolicy? retryPolicy;
 
-  /// Override cache policy for this request. Pass a `CachePolicy`.
-  final CachePolicyInterface? cachePolicy;
+  /// Override cache policy for this request.
+  final CachePolicy? cachePolicy;
 
   /// Override the maximum encoded request body size in bytes.
   final int? maxRequestBodyBytes;
@@ -84,8 +85,8 @@ class RequestOptions {
     CancelToken? cancelToken,
     ProgressCallback? onSendProgress,
     ProgressCallback? onReceiveProgress,
-    RetryPolicyInterface? retryPolicy,
-    CachePolicyInterface? cachePolicy,
+    RetryPolicy? retryPolicy,
+    CachePolicy? cachePolicy,
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     Object? tag,

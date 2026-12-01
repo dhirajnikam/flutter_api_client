@@ -7,7 +7,7 @@ import '../../http/http_adapter.dart';
 import '../interceptor.dart';
 import '../internal_headers.dart';
 import '../request_identity.dart';
-import 'cache_policy.dart';
+import '../../core/cache_policy.dart';
 import 'cache_store.dart';
 
 /// Caches GET responses according to a [CachePolicy].
@@ -33,8 +33,7 @@ class CacheInterceptor extends Interceptor {
   /// The policy caching [req] under, or `null` when it is not cached at all.
   CachePolicy? _policyFor(InterceptedRequest req) {
     if (!cacheMethods.contains(req.method.toUpperCase())) return null;
-    final override = req.options.cachePolicy;
-    return override is CachePolicy ? override : defaultPolicy;
+    return req.options.cachePolicy ?? defaultPolicy;
   }
 
   @override
