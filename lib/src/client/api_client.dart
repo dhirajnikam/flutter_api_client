@@ -12,6 +12,7 @@ import '../http/http_stream_response.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/interceptor_chain.dart';
 import '../interceptors/internal_headers.dart';
+import '../interceptors/seeded_extra.dart';
 import 'response_handler.dart';
 import 'api_client_config.dart';
 import 'response_decoder.dart';
@@ -321,9 +322,15 @@ class ApiClient implements ApiClientInterface {
         options: resolvedOptions,
         data: data,
         isMultipart: isMultipart,
+        extra: _seed(options),
       ),
       transport: transport,
     );
+  }
+
+  static Map<Object, Object?>? _seed(RequestOptions? options) {
+    final seed = options == null ? null : seededExtra[options];
+    return seed == null ? null : Map.of(seed);
   }
 
   Future<AdapterResponse> _transport(InterceptedRequest req) =>

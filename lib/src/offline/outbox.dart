@@ -1,7 +1,8 @@
-import 'dart:async';
-
 import '../core/form_data.dart';
+import '../core/request_options.dart';
+import '../interceptors/interceptor.dart';
 import '../interceptors/internal_headers.dart';
+import '../interceptors/seeded_extra.dart';
 import 'offline_queue.dart';
 
 /// Internal outbox: the one place a failed write becomes a [QueuedRequest].
@@ -67,20 +68,21 @@ QueuedRequest? captureWrite({
 
 final Object _outboxOwnedKey = Object();
 
-/// Runs [send] marked as owned by the outbox: `OfflineQueueReplayer`
-/// re-enqueues its own failures and `mutate` queues its own write, so an
-/// `OfflineQueueInterceptor` on the client must not queue it a second time.
-///
-/// The mark is a zone value because these callers only have the public
-/// `ApiClient` API (which seeds no `InterceptedRequest.extra`), and a request
-/// header could be sent by any caller. Every request started inside [send]
-/// carries it, e.g. a token refresh the send triggers through the same
-/// client; none of those should be queued on the outbox's behalf either.
-Future<T> sendOwnedByOutbox<T>(Future<T> Function() send) =>
-    runZoned(send, zoneValues: {_outboxOwnedKey: true});
+/// [options] (or defaults) as a fresh copy marked as owned by the outbox:
+/// `OfflineQueueReplayer` re-enqueues its own failures and `mutate` queues
+/// its own write, so an `OfflineQueueInterceptor` on the client must not
+/// queue a request sent with it a second time. The mark rides in
+/// `InterceptedRequest.extra` (see [seededExtra]) and covers only that
+/// request, not others it triggers (e.g. a token refresh).
+RequestOptions ownedByOutbox(RequestOptions? options) {
+  final fresh = (options ?? const RequestOptions()).copyWith();
+  seededExtra[fresh] = {_outboxOwnedKey: true};
+  return fresh;
+}
 
-/// Whether the current code runs inside [sendOwnedByOutbox].
-bool get isOwnedByOutbox => Zone.current[_outboxOwnedKey] == true;
+/// Whether [req] was sent with options from [ownedByOutbox].
+bool isOwnedByOutbox(InterceptedRequest req) =>
+    req.extra[_outboxOwnedKey] == true;
 
 /// Either store shape, adapted once so its users need not check it again.
 ///

@@ -149,6 +149,23 @@ void main() {
       expect(res.error!.message, 'bad');
       expect((res.error! as HttpError).body, {'message': 'bad'});
     });
+
+    test('a message on the envelope survives an unwrapping codec', () async {
+      final mock = MockAdapter()
+        ..on('GET', RegExp(r'/x$'), statusCode: 400, body: {
+          'message': 'outer',
+          'data': {'field': 'x'},
+        });
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          responseJsonCodec: const _EnvelopeCodec(),
+        ),
+      );
+      final res = await client.get<dynamic>('x');
+      expect(res.error!.message, 'outer');
+    });
   });
 }
 

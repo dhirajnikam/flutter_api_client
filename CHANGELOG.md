@@ -40,6 +40,15 @@
   envelope also changes where the error message is found.
 * The "received text/html" parse-error wording no longer depends on a custom
   handler's `isHtmlOrTextResponse`.
+* With `OfflineQueueInterceptor` below a `RetryInterceptor` that retries
+  writes, every failed attempt queued its own copy, and a write the retry
+  delivered stayed queued and was replayed. The write is now queued once
+  (`onQueued` fires once), and the copy is removed when a later attempt gets a
+  response from the server, so no stale copy is left behind. With a drain-only
+  store, or a sync pass during the retry backoff, a copy can still be sent;
+  put `OfflineQueueInterceptor` before `RetryInterceptor` to avoid that.
+* When an unwrapping `responseJsonCodec` drops the error message, the default
+  handler falls back to the `message` / `error` on the raw body.
 * An origin response that happens to carry an `x-fac-cache-hit` header is no
   longer mistaken for a cache-served one: `RetryInterceptor` retries it,
   `CacheInterceptor` caches it, and `CircuitBreakerInterceptor` counts it. The

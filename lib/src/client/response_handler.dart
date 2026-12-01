@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../core/serialization.dart';
 import '../http/http_adapter.dart';
 import 'response_decoder.dart';
@@ -56,9 +58,16 @@ class ResponseHandler implements ResponseHandlerInterface {
         final decoded = jsonCodec.decode(body);
         if (isSuccess) return null;
         if (decoded is Map<String, dynamic>) {
-          return _extractMessage(decoded['message'] ?? decoded['error']);
+          final message = decoded['message'] ?? decoded['error'];
+          if (message != null) return _extractMessage(message);
         }
-        return decoded.toString();
+        // A codec that unwraps an envelope can drop a message that sits on
+        // the envelope itself (1.11 read the raw body), so look there too.
+        final raw = _rawMessage(body);
+        if (raw != null) return _extractMessage(raw);
+        return decoded is Map<String, dynamic>
+            ? _extractMessage(null)
+            : decoded.toString();
       } on FormatException {
         return isSuccess
             ? null
@@ -66,6 +75,17 @@ class ResponseHandler implements ResponseHandlerInterface {
       }
     } catch (_) {
       return 'Failed to process the response.';
+    }
+  }
+
+  static Object? _rawMessage(String body) {
+    try {
+      final raw = jsonDecode(body);
+      return raw is Map<String, dynamic>
+          ? raw['message'] ?? raw['error']
+          : null;
+    } on FormatException {
+      return null;
     }
   }
 

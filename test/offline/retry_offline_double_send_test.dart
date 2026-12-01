@@ -6,13 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// A PUT that fails once (network) and then succeeds, through the interceptors
 /// [build] returns. Returns the result and what was left in the offline queue.
 Future<(ApiResult<dynamic>, List<QueuedRequest>)> _putFailingOnce(
-    List<Interceptor> Function(OfflineQueueStore) build) async {
+    List<Interceptor> Function(OfflineQueueStore) build,
+    {int thenStatus = 200}) async {
   var sends = 0;
   final mock = MockAdapter();
   mock.onRequest('PUT', RegExp(r'/item$'), (_) async {
     if (++sends == 1) throw const NetworkError('flaky');
     return AdapterResponse(
-        statusCode: 200, headers: const {}, bodyBytes: Uint8List(0));
+        statusCode: thenStatus, headers: const {}, bodyBytes: Uint8List(0));
   });
   final store = InMemoryOfflineQueueStore();
   final client = ApiClient(ApiClientConfig.test(
@@ -35,8 +36,14 @@ void main() {
           safeMethods: const {'PUT'},
         ),
       );
+  var queuedCalls = 0;
+  setUp(() => queuedCalls = 0);
   OfflineQueueInterceptor offline(OfflineQueueStore s) =>
-      OfflineQueueInterceptor(store: s, isOnline: () async => false);
+      OfflineQueueInterceptor(
+        store: s,
+        isOnline: () async => false,
+        onQueued: (_) => queuedCalls++,
+      );
 
   test('[Retry, Offline]: a write the retry delivered is not also queued',
       () async {
@@ -44,11 +51,7 @@ void main() {
     expect(res.isSuccess, isTrue);
     expect(queued, isEmpty,
         reason: 'the PUT already succeeded; replaying it sends it twice');
-  },
-      skip: 'Known bug (fix belongs in lib/src/offline): with '
-          'OfflineQueueInterceptor below RetryInterceptor, the first failed '
-          'attempt is queued before the retry succeeds and nothing dequeues '
-          'it, so a later replay sends the write twice.');
+  });
 
   test('[Retry, Offline]: a write that fails every attempt is queued once',
       () async {
@@ -63,10 +66,16 @@ void main() {
       interceptors: [retry(), offline(store)],
     )).put<dynamic>('item', {'v': 1});
     expect(await store.length, 1, reason: 'one call, one queued write');
-  },
-      skip: 'Known bug (fix belongs in lib/src/offline): every failed attempt '
-          'enqueues its own record (maxAttempts copies), so replay sends the '
-          'write maxAttempts times.');
+    expect(queuedCalls, 1);
+  });
+
+  test('[Retry, Offline]: a write the server rejected on retry is not queued',
+      () async {
+    final (res, queued) =
+        await _putFailingOnce((s) => [retry(), offline(s)], thenStatus: 400);
+    expect(res.isSuccess, isFalse);
+    expect(queued, isEmpty, reason: 'the server answered; nothing to replay');
+  });
 
   test('[Offline, Retry]: a write the retry delivered is not queued', () async {
     final (res, queued) = await _putFailingOnce((s) => [offline(s), retry()]);
