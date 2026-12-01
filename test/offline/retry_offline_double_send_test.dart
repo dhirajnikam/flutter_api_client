@@ -50,6 +50,24 @@ void main() {
           'attempt is queued before the retry succeeds and nothing dequeues '
           'it, so a later replay sends the write twice.');
 
+  test('[Retry, Offline]: a write that fails every attempt is queued once',
+      () async {
+    final mock = MockAdapter();
+    mock.onRequest('PUT', RegExp(r'/item$'), (_) async {
+      throw const NetworkError('down');
+    });
+    final store = InMemoryOfflineQueueStore();
+    await ApiClient(ApiClientConfig.test(
+      baseUrl: 'https://api.example.com',
+      adapter: mock,
+      interceptors: [retry(), offline(store)],
+    )).put<dynamic>('item', {'v': 1});
+    expect(await store.length, 1, reason: 'one call, one queued write');
+  },
+      skip: 'Known bug (fix belongs in lib/src/offline): every failed attempt '
+          'enqueues its own record (maxAttempts copies), so replay sends the '
+          'write maxAttempts times.');
+
   test('[Offline, Retry]: a write the retry delivered is not queued', () async {
     final (res, queued) = await _putFailingOnce((s) => [offline(s), retry()]);
     expect(res.isSuccess, isTrue);
