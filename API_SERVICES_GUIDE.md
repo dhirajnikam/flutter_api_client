@@ -80,11 +80,11 @@ final apiClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://api.example.com/v1',
     tokenStorage: MemoryTokenStorage(accessToken: 'your-jwt-here'),
-    interceptors: [
-      RetryInterceptor(),
-      CacheInterceptor(store: MemoryCacheStore()),
-      PrettyLogger(),
-    ],
+    // The bundled interceptors go in their slots; the package fixes the order.
+    retry: RetryInterceptor(policy: RetryPolicy()),
+    cache: CacheInterceptor(store: MemoryCacheStore()),
+    // Loggers run on every attempt, next to the transport.
+    attemptInterceptors: [PrettyLogger()],
   ),
 );
 ```

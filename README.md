@@ -39,7 +39,7 @@ a Markdown API reference, and a backend implementation guide.
 15. [Testing with MockAdapter](#testing-with-mockadapter)
 16. [Pluggable transport](#pluggable-transport)
 17. [API reference](#api-reference)
-18. [Migration from 0.1.x](#migration-from-01x)
+18. [Migration from 1.x](#migration-from-1x) and [from 0.1.x](#migration-from-01x)
 19. [Test suite](#test-suite)
 20. [License](#license)
 
@@ -253,17 +253,15 @@ final client = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://api.example.com/api/v1',
     tokenStorage: MemoryTokenStorage(accessToken: 'my-jwt'),
-    interceptors: [
-      PrettyLogger(),
-      DedupInterceptor(),
-      CacheInterceptor(
-        store: MemoryCacheStore(),
-        defaultPolicy: CachePolicy.staleWhileRevalidate(Duration(minutes: 5)),
-      ),
-      RetryInterceptor(
-        policy: RetryPolicy.exponential(maxAttempts: 3),
-      ),
-    ],
+    dedup: DedupInterceptor(),
+    cache: CacheInterceptor(
+      store: MemoryCacheStore(),
+      defaultPolicy: CachePolicy.staleWhileRevalidate(Duration(minutes: 5)),
+    ),
+    retry: RetryInterceptor(
+      policy: RetryPolicy.exponential(maxAttempts: 3),
+    ),
+    attemptInterceptors: [PrettyLogger()],
   ),
 );
 
@@ -303,8 +301,14 @@ result.when(
 | `authScheme` | `String` | `'Bearer'` | Prefix for `Authorization`; use `''` for a bare token |
 | `maxRequestBodyBytes` | `int?` | `null` | Optional encoded request body limit for `DefaultHttpAdapter` |
 | `maxResponseBodyBytes` | `int?` | `null` | Optional buffered response body limit for `DefaultHttpAdapter` |
-| `responseHandler` | `ResponseHandlerInterface?` | built-in | Custom error-message extractor |
-| `interceptors` | `List<Interceptor>` | `[]` | Applied in declaration order |
+| `errorMessageExtractor` | `ErrorMessageExtractor?` | `DefaultErrorMessageExtractor` | Builds the `HttpError` message for a failed response |
+| `interceptors` | `List<Interceptor>` | `[]` | Custom interceptors, once per call, before dedup and cache (see [Interceptors](#interceptors)) |
+| `attemptInterceptors` | `List<Interceptor>` | `[]` | Custom interceptors on every attempt, next to the transport: loggers, request signing |
+| `dedup` | `DedupInterceptor?` | — | Slot for request deduplication |
+| `cache` | `CacheInterceptor?` | — | Slot for the response cache |
+| `offlineQueue` | `OfflineQueueInterceptor?` | — | Slot for the offline write queue |
+| `circuitBreaker` | `CircuitBreakerInterceptor?` | — | Slot for the circuit breaker |
+| `retry` | `RetryInterceptor?` | — | Slot for retries |
 | `adapter` | `HttpAdapter?` | `DefaultHttpAdapter()` | Swap transport for tests or custom HTTP stacks |
 | `defaultHeaders` | `Map<String, String>?` | `null` | Replaces the entire built-in default-header block when set |
 | `defaultAccept` | `String` | `'application/json'` | Default `Accept` header |
@@ -426,11 +430,6 @@ ApiClientConfig(
 
 > **Note:** a renamed auth header is still redacted by the bundled loggers and
 > is never persisted by the offline queue.
-
-> **Deprecated:** the `customization:` parameter of `withToken` /
-> `withStorage` / `test` and its `ClientCustomization` bundle are deprecated
-> and will be removed in 2.0.0. Pass the same options to the `ApiClientConfig`
-> constructor, as shown above.
 
 ---
 
@@ -703,23 +702,47 @@ ApiClientConfig(
 
 ## Interceptors
 
-Pass interceptors to `ApiClientConfig.interceptors`. They run in
-**list order on request** and **reverse list order on response/error**.
+The bundled interceptors each have a slot on `ApiClientConfig`, and the
+package fixes their order. Your own interceptors go in one of two lists. The
+chain, outermost first:
 
-> **Recommended ordering:** place `DedupInterceptor` **before** `RetryInterceptor`
-> in the list (e.g. `[DedupInterceptor(), RetryInterceptor(), CacheInterceptor(...)]`
-> — auth is prepended automatically). Either order is *correct*, but with dedup
-> ahead of retry the dedup window spans the whole retry sequence, so followers
-> coalesce onto the retried result (fewer network hits). With retry ahead of
-> dedup, followers are released on the pre-retry failure and re-issue
-> independently (still correct, just more network hits).
->
-> Place `OfflineQueueInterceptor` **before** `RetryInterceptor` too, if your
-> retry policy retries writes (`safeMethods` including `PUT`/`DELETE`/…). Then
-> only the final failure is queued. With retry ahead of it, a failed attempt is
-> queued once and the copy is removed if a later attempt reaches the server, but
-> a sync pass during the retry backoff, a cancel during the backoff, or a
-> drain-only store can still leave that copy to be sent.
+**auth (auto) → `interceptors` → `dedup` → `cache` → `offlineQueue` →
+`circuitBreaker` → `retry` → `attemptInterceptors` → transport.**
+
+```dart
+ApiClientConfig(
+  baseUrl: 'https://api.example.com',
+  interceptors: [TenantHeader()],          // once per call
+  dedup: DedupInterceptor(),
+  cache: CacheInterceptor(store: MemoryCacheStore()),
+  offlineQueue: OfflineQueueInterceptor(store: InMemoryOfflineQueueStore()),
+  circuitBreaker: CircuitBreakerInterceptor(),
+  retry: RetryInterceptor(policy: RetryPolicy()),
+  attemptInterceptors: [PrettyLogger()],   // every attempt
+);
+```
+
+What the order gives you:
+
+- Dedup is outside the cache and retry, so followers share the leader's whole
+  call, retries included.
+- The offline queue is outside retry, so it sees only a call's final error: a
+  write is queued at most once, and never after a retry delivered it.
+- The breaker is outside retry, so a retry passes the breaker again and an
+  open circuit cuts the retries short.
+
+The two lists for your own interceptors:
+
+| | `interceptors` | `attemptInterceptors` |
+|---|---|---|
+| Runs | once per call (again only when a 401 refresh restarts the call) | on every retry attempt |
+| Headers it adds | count in the cache and dedup key, and are stored with a queued write | not in the cache or dedup key, not stored with a queued write (it runs on a copy of the request) |
+| Sees a cache hit or a breaker fail-fast | yes | no: only attempts that reach the transport |
+| Use for | tenant / locale headers | `PrettyLogger`, `CurlLogger`, request signing |
+
+A bundled interceptor (or a subclass) in either list throws an
+`ArgumentError` that names its slot. Within each list, interceptors run in
+**list order on request** and **reverse list order on response/error**.
 
 Each interceptor overrides one or more of:
 
@@ -895,6 +918,11 @@ DedupInterceptor(methods: {'GET', 'HEAD', 'OPTIONS'}) // custom set
 Useful when multiple widgets independently trigger the same endpoint on the
 same frame (e.g., a user avatar fetched by both the app bar and a profile card).
 
+> **With `OfflineMutations`:** don't add write methods (`POST`, `PUT`,
+> `PATCH`, `DELETE`) to `methods` on a client you use for `mutate`. Two
+> identical `mutate` calls in flight at once would be collapsed into one send,
+> and the follower's write would be rolled back.
+
 ---
 
 ### `AuthInterceptor`
@@ -923,18 +951,22 @@ retry is skipped. Use for public endpoints such as login.
 ### `OfflineQueueInterceptor`
 
 Captures mutating requests that fail with `NetworkError` or `TimeoutError`
-while the device is offline and stores them for later replay.
+while the device is offline and stores them for later replay. It goes in the
+`offlineQueue` slot; `ApiClient.offlineQueue` returns it.
 
 ```dart
 final box = await Hive.openBox<String>('offline_queue');
 
-OfflineQueueInterceptor(
-  store:    HiveOfflineQueueStore(box),
-  isOnline: () async => !(await Connectivity().checkConnectivity())
-                        .contains(ConnectivityResult.none),
-  methods:  {'POST', 'PUT', 'PATCH', 'DELETE'}, // default
-  onQueued: (queued) => showSnackBar('Saved offline — will sync'), // optional
-)
+final client = ApiClient(ApiClientConfig(
+  baseUrl: 'https://api.example.com',
+  offlineQueue: OfflineQueueInterceptor(
+    store:    HiveOfflineQueueStore(box),
+    isOnline: () async => !(await Connectivity().checkConnectivity())
+                          .contains(ConnectivityResult.none),
+    methods:  {'POST', 'PUT', 'PATCH', 'DELETE'}, // default
+    onQueued: (queued) => showSnackBar('Saved offline — will sync'), // optional
+  ),
+));
 ```
 
 Queued records preserve the request's query parameters and base-URL override,
@@ -942,26 +974,26 @@ so replay targets exactly the URL the original request did. The optional
 `onQueued` callback fires after a request lands in the queue — use it for
 "saved offline" UI or to schedule a replay pass.
 
-**Replaying the queue** when connectivity returns — use the built-in
-`OfflineQueueReplayer`:
+**Replaying the queue** when connectivity returns — use an
+`OfflineSyncManager` on the same client (see
+[Replay on reconnect](#replay-on-reconnect) for running it from a
+connectivity stream):
 
 ```dart
-final box = await Hive.openBox<String>('offline_queue');
-final store = HiveOfflineQueueStore(box);
-
-// ...when online (e.g. from a connectivity listener):
-final report = await OfflineQueueReplayer(
-  store: store,
-  client: client,
+final sync = OfflineSyncManager(
+  client: client, // the client whose offlineQueue slot holds the store
   maxAttempts: 3, // dead-letter a request after this many failed replays
   onDeadLetter: (queued, error) => // optional: a queued write was dropped
       log('dropped ${queued.method} ${queued.endpoint}: $error'),
-).replay();
+);
+
+// ...when online (e.g. from a connectivity listener):
+final report = await sync.syncNow();
 
 print(report); // succeeded / reEnqueued / deadLettered counts
 ```
 
-The replayer processes the queue in priority-then-`createdAt` order and re-issues each
+A pass processes the queue in priority-then-`createdAt` order and re-issues each
 request through `client`, so a fresh `Authorization` token is attached
 automatically. A request that fails transiently (network/timeout) is
 re-enqueued with an incremented attempt count; once it reaches `maxAttempts`
@@ -975,15 +1007,13 @@ the server actually
 rejects (a non network/timeout error) is dropped, and the optional
 `onDeadLetter` callback tells you about every drop.
 
-Replay is crash-safe with the built-in stores: they implement
-`PeekableOfflineQueueStore`, so requests stay persisted until each one is
-individually settled — a crash mid-replay cannot lose the not-yet-sent tail.
-(Delivery is at-least-once by default: a crash between a send and its removal
-replays that one request again on the next pass — see
+Replay is crash-safe: a pass reads the queue with `peekAll()` and removes
+each request only once it settles, so a crash mid-replay cannot lose the
+not-yet-sent tail. (Delivery is at-least-once by default: a crash between a
+send and its removal replays that one request again on the next pass — see
 [Replay safety](#replay-safety--at-least-once-vs-at-most-once) to opt out
-per request.) Custom stores that only implement
-`OfflineQueueStore` keep the original drain-based behaviour; implement
-`peekAll()` to opt into crash-safe replay. Overlapping `replay()` calls are
+per request.) A custom store implements `OfflineQueueStore`: `enqueue`,
+`peekAll`, `remove(id)` and `length`. Overlapping `syncNow()` calls are
 coalesced into a single pass, so wiring it to a chatty connectivity listener
 cannot double-send the queue.
 
@@ -991,10 +1021,10 @@ Queued requests retain ordinary request headers, but the interceptor drops the
 `Authorization` header before persisting so replay uses the current token
 instead of a stale one.
 
-Pass the *same* client the interceptor is attached to — the replay needs its
-auth, base URL, and interceptor chain. A replay that fails while the device is
-still offline is not re-queued by that interceptor: the replayer marks its own
-sends internally and owns re-enqueueing (with the incremented attempt count),
+The sync manager replays through the client whose `offlineQueue` slot holds
+the store, so a replay gets its auth, base URL, and interceptor chain. A
+replay that fails while the device is still offline is not re-queued by that
+interceptor: the sync manager marks its own sends internally and owns re-enqueueing (with the incremented attempt count),
 so the queue holds exactly one record per pending write no matter how many
 passes run.
 
@@ -1027,15 +1057,14 @@ OfflineQueueInterceptor(
 )
 ```
 
-For full control, pass a comparator to the replayer — it overrides replay order
-entirely:
+For full control, pass a comparator to the sync manager — it overrides replay
+order entirely:
 
 ```dart
-OfflineQueueReplayer(
-  store: store,
+OfflineSyncManager(
   client: client,
   compare: (a, b) => a.endpoint.compareTo(b.endpoint), // order by endpoint
-).replay();
+);
 ```
 
 #### Replay safety — at-least-once vs at-most-once
@@ -1084,7 +1113,8 @@ onto the lossy path.
 Call `mutate()` with `apply` / `rollback` closures instead of `client.post`:
 
 ```dart
-final mutations = OfflineMutations(client: client, store: store);
+// `client` must have an offlineQueue slot; mutate throws a StateError if not.
+final mutations = OfflineMutations(client: client);
 
 final result = await mutations.mutate<Todo>(
   'POST', 'todos', newTodo.toJson(),
@@ -1098,7 +1128,14 @@ final result = await mutations.mutate<Todo>(
 - **Offline** (`NetworkError`/`TimeoutError`) → queued for replay, `apply` kept,
   result is a `Failure` carrying the network error.
 - **Server rejects it** (non-transient) → `rollback` runs immediately.
-- **Dead-lettered during replay** → `rollback` runs then.
+- **Dead-lettered during replay** → `rollback` runs then, run by an
+  `OfflineSyncManager` on the same client before its `onOutcome`.
+- **Can't be queued** (a `FormData` body, or the store failed) → `rollback`
+  runs immediately.
+
+`mutate` queues through the client's `offlineQueue` on any transient error:
+the interceptor's `isOnline` probe and `methods` filter don't apply, and its
+`onQueued` fires.
 
 The package never touches your data — it only calls your closures, so it works
 with any store (Hive, Isar, Drift, Bloc, Riverpod, a plain map).
@@ -1110,17 +1147,13 @@ with any store (Hive, Isar, Drift, Bloc, Riverpod, a plain map).
 
 ### Replay on reconnect
 
-> **Deprecated:** `OfflineAutoReplay` is deprecated and will be removed in
-> 2.0.0. `OfflineSyncManager` below does the same job and also retries.
-> Pass it `mutations.buildReplayer()` so replays commit or roll back
-> optimistic state.
-
-**Hands-free syncing** — `OfflineSyncManager` drives the replayer from a
-connectivity signal so you don't wire the listener plumbing yourself:
+**Hands-free syncing** — `OfflineSyncManager` replays the client's
+`offlineQueue` from a connectivity signal so you don't wire the listener
+plumbing yourself. It also commits or rolls back `OfflineMutations` writes:
 
 ```dart
 final sync = OfflineSyncManager(
-  replayer: OfflineQueueReplayer(store: store, client: client),
+  client: client,
   onlineStream: Connectivity()                     // any Stream<bool> works
       .onConnectivityChanged
       .map((r) => !r.contains(ConnectivityResult.none)),
@@ -1139,19 +1172,16 @@ if a pass leaves transient failures re-enqueued, another pass runs after
 disposed.
 
 **Upload first, then fetch, in an order you define** — uploads go out in
-priority order (`priority` / `compare`, above). Pass `haltOnFailure: true` to
-the replayer when later writes depend on earlier ones: the pass then stops at
+priority order (`priority` / `compare`, above). Pass `haltOnFailure: true`
+when later writes depend on earlier ones: the pass then stops at
 the first request that has to wait, instead of sending the ones behind it.
 `fetchSteps` run after that, in list order, and only once the queue is empty,
 so a pull never overwrites local changes that have not been sent yet:
 
 ```dart
 final sync = OfflineSyncManager(
-  replayer: OfflineQueueReplayer(
-    store: store,
-    client: client,
-    haltOnFailure: true,          // never send an item before its order
-  ),
+  client: client,
+  haltOnFailure: true,            // never send an item before its order
   onlineStream: onlineStream,
   fetchSteps: [                   // run in this order, after the uploads
     () async => saveLocally(await client.get('profile')),
@@ -1205,14 +1235,13 @@ supply your own clock in tests.
 ```dart
 ApiClient(ApiClientConfig(
   baseUrl: 'https://api.example.com',
-  interceptors: [
-    CircuitBreakerInterceptor(
-      failureThreshold: 5,
-      cooldown: const Duration(seconds: 30),
-      onStateChange: (host, state) => log('circuit $host → $state'),
-    ),
-    RetryInterceptor(policy: RetryPolicy()), // after the breaker: retries of
-  ],                                         // a tripped host are cut short
+  circuitBreaker: CircuitBreakerInterceptor(
+    failureThreshold: 5,
+    cooldown: const Duration(seconds: 30),
+    onStateChange: (host, state) => log('circuit $host → $state'),
+  ),
+  // The breaker sits outside retry: retries of a tripped host are cut short.
+  retry: RetryInterceptor(policy: RetryPolicy()),
 ));
 ```
 
@@ -1747,9 +1776,8 @@ class MyAdapter implements HttpAdapter {
 |---|---|
 | `ApiClient` | Main HTTP client |
 | `ApiClientConfig` | Configuration value object |
-| `ApiClientInterface` | Deprecated abstract contract for `get/post/put/patch/delete` |
 | `ApiResult<T>` | Sealed result returned by all HTTP verb methods |
-| `Success<T>` | Successful `ApiResult` (carries `data`, `statusCode`, `headers`) |
+| `Success<T>` | Successful `ApiResult` (carries `data`, `statusCode`, `headers`, `fromCache`) |
 | `Failure<T>` | Failed `ApiResult` (carries `error`, optional `statusCode`) |
 | `ApiException` | Sealed base class for all errors |
 | `NetworkError` | I/O / connectivity failure |
@@ -1761,7 +1789,8 @@ class MyAdapter implements HttpAdapter {
 | `UnknownError` | Catch-all |
 | `CancelToken` | Cancel one or more in-flight requests |
 | `RequestOptions` | Per-request config overrides |
-| `ResponseType` | `json` / `bytes` / `plainText` / `stream` |
+| `ResponseType` | `json` / `bytes` / `plainText` |
+| `ErrorMessageExtractor` | Builds the `HttpError` message for a failed response (`DefaultErrorMessageExtractor` by default) |
 | `FormData` | Multipart form data builder |
 | `buildUri()` | Constructs `Uri` from base URL + endpoint + query params |
 | `buildQueryString()` | Encodes a `Map<String, dynamic>` to a query string |
@@ -1780,7 +1809,7 @@ class MyAdapter implements HttpAdapter {
 | Symbol | Description |
 |---|---|
 | `Interceptor` | Base class (`onRequest` / `onResponse` / `onError`) |
-| `InterceptorChain` | Executes the ordered list of interceptors |
+| `InterceptorChain` | Executes an ordered list of interceptors (`ApiClient` builds its own) |
 | `RetryInterceptor` | Retry on configurable status codes and exception types |
 | `RetryPolicy` | Controls max attempts, delays, jitter, `Retry-After` |
 | `CacheInterceptor` | HTTP response cache with four cache modes |
@@ -1795,12 +1824,11 @@ class MyAdapter implements HttpAdapter {
 | `DedupInterceptor` | In-flight request deduplication |
 | `OfflineQueueInterceptor` | Captures offline writes for later replay |
 | `OfflineQueueStore` | Abstract queue backend interface |
-| `PeekableOfflineQueueStore` | Non-destructive-read capability for crash-safe replay |
 | `ReplaySafety` | Per-request delivery guarantee (`atLeastOnce` / `atMostOnce`) |
 | `InMemoryOfflineQueueStore` | Volatile in-memory queue |
 | `HiveOfflineQueueStore` | Persistent Hive-backed queue store |
-| `OfflineQueueReplayer` | Delivers queued writes through a live client |
-| `OfflineSyncManager` | Auto-replays the queue from a connectivity stream |
+| `OfflineSyncManager` | Replays the client's offline queue, by hand or from a connectivity stream |
+| `OfflineMutations` | Optimistic writes that queue through the client's `offlineQueue` |
 | `QueuedRequest` | Serialisable pending request (with `toJson()` / `fromJson()`) |
 | `CurlLogger` | Logs requests as `curl` commands |
 | `PrettyLogger` | Structured colour request/response logger |
@@ -1827,6 +1855,14 @@ class MyAdapter implements HttpAdapter {
 | `MarkdownDocGenerator` | Generates Markdown API reference |
 | `BackendGuideGenerator` | Generates backend implementation guide |
 | `BackendFramework` | `express` / `fastapi` / `gin` |
+
+---
+
+## Migration from 1.x
+
+See [MIGRATION.md](MIGRATION.md): run `dart fix --apply`, move the bundled
+interceptors into their slots, then work through the changes `dart fix` can't
+make.
 
 ---
 
@@ -1864,7 +1900,7 @@ Tests are filed by the `lib/src` area they cover:
 | `test/auth/` | `AuthInterceptor`, token storages, concurrent-401 refresh round trips |
 | `test/http/` | `DefaultHttpAdapter`, `MockAdapter`, streaming transport |
 | `test/interceptors/` | One file per interceptor: `chain_test.dart`, `cache_test.dart` (plus `cache_store_test.dart`, `cache_eviction_test.dart`), `retry_test.dart`, `dedup_test.dart`, `circuit_breaker_test.dart`, `logging_test.dart`, `request_identity_test.dart`, `chain_resource_safety_test.dart`, `dedup_cancellation_test.dart` |
-| `test/offline/` | Queue and stores, `OfflineQueueInterceptor`, replayer, replay safety, never-sent handling, optimistic mutations, sync manager / auto replay |
+| `test/offline/` | Queue and stores, `OfflineQueueInterceptor`, replay, replay safety, never-sent handling, optimistic mutations, sync manager |
 | `test/spec/` | `ApiSpec`, `Schema`, `SpecMockAdapter`, OpenAPI / Markdown / backend-guide / test generators |
 | `test/gen/` | CLI generator selection, generated spec discovery, builder template |
 | `test/graphql/` | `GraphQLClient` flows and APQ |

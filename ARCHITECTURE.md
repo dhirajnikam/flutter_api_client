@@ -82,15 +82,27 @@ status code.
 
 Manages the ordered execution of interceptors.
 
+`ApiClient` fixes the order. The bundled interceptors come from typed slots on
+`ApiClientConfig` (`dedup`, `cache`, `offlineQueue`, `circuitBreaker`,
+`retry`); a bundled one in either custom list is an `ArgumentError`.
+
 **Request Flow** (forward order):
 ```
-AuthInterceptor → RetryInterceptor → CacheInterceptor → DedupInterceptor → Adapter
+Auth → interceptors → Dedup → Cache → OfflineQueue → CircuitBreaker → Retry → attemptInterceptors → Adapter
 ```
 
 **Response Flow** (reverse order):
 ```
-Adapter → DedupInterceptor → CacheInterceptor → RetryInterceptor → AuthInterceptor
+Adapter → attemptInterceptors → Retry → CircuitBreaker → OfflineQueue → Cache → Dedup → interceptors → Auth
 ```
+
+`ApiClient` runs this as three nested chains, each the next one's transport:
+
+1. auth + `interceptors`: once per call, again only after an auth refresh;
+2. the slots, as one flat chain: a retry passes the breaker again, and the
+   slots outside retry see only the call's final outcome;
+3. `attemptInterceptors`, on a copy of each attempt's request, so headers they
+   add never reach the cache or dedup key or a queued offline write.
 
 **Control Flow Results:**
 - `ProceedResult`: Continue to next interceptor
@@ -154,7 +166,7 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 2. Add `If-None-Match` on next request
 3. On 304, return cached entry
 
-**Design Decision**: Responses the cache produces itself (hits, revalidated 304s, the `cacheOnly` 504) are a package-internal `AdapterResponse` subclass; retry, the breaker and the cache itself check that type, never a header, so an origin cannot pass itself off as the cache. The `x-fac-cache-hit` response header is still added for callers but decides nothing.
+**Design Decision**: Responses the cache produces itself (hits, revalidated 304s, the `cacheOnly` 504) are a package-internal `AdapterResponse` subclass; retry, the breaker and the cache itself check that type, never a header, so an origin cannot pass itself off as the cache. Callers read the same fact from `Success.fromCache`; no response header is added.
 
 **Design Decision**: Cache key is the method, the resolved URL and the request headers. Query params are part of the URL, so different params = different cache entries.
 
@@ -201,16 +213,23 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 **Location**: `lib/src/interceptors/offline_queue/offline_queue_interceptor.dart`
 
 **Flow**:
-1. On network/timeout error, check `isOnline()`
-2. If offline and method is mutating (POST/PUT/PATCH/DELETE) and not
-   multipart, enqueue (preserving query parameters and base-URL override;
-   the `Authorization` header is stripped) and fire the optional `onQueued`
-   callback
-3. Later, app runs `OfflineQueueReplayer.replay()` to deliver the queue
+1. It sits in the `offlineQueue` slot, outside retry, so it sees only a call's final error
+2. On a network/timeout error, check `isOnline()`
+3. If offline and method is mutating (POST/PUT/PATCH/DELETE) and not
+   multipart, enqueue a `QueuedRequest` built from the resolved request
+   (pinned base URL, merged headers, query parameters; the credential header
+   is stripped) and fire the optional `onQueued` callback. A write sent by
+   `OfflineMutations.mutate` is tagged and queued on any transient error,
+   whatever `isOnline()` and `methods` say.
+4. Later, an `OfflineSyncManager` on the same client delivers the queue
 
-**Persistence**: Implement `OfflineQueueStore` interface to persist queue across app restarts. Also implement `PeekableOfflineQueueStore` (both built-in stores do) to get crash-safe replay: requests stay persisted until each one is individually settled, instead of being destructively drained up front.
+It is the only code that builds a `QueuedRequest`. `ApiClient.offlineQueue`
+returns it, which is how `OfflineMutations` and `OfflineSyncManager` reach the
+store.
 
-**Design Decision**: Read-only methods (GET, HEAD) are never enqueued because retrying them later may return different data. A store failure while enqueueing never masks the original network error. Overlapping `replay()` calls coalesce into a single pass so a chatty connectivity listener cannot double-send the queue.
+**Persistence**: Implement `OfflineQueueStore` (`enqueue`, `peekAll`, `remove`, `length`) to persist the queue across app restarts. Replay is crash-safe: requests stay persisted until each one is individually settled.
+
+**Design Decision**: Read-only methods (GET, HEAD) are never enqueued because retrying them later may return different data. A store failure while enqueueing never masks the original network error.
 
 ### CircuitBreakerInterceptor
 
@@ -224,7 +243,7 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 
 **Location**: `lib/src/offline/offline_sync_manager.dart`
 
-Bridges a user-supplied `Stream<bool>` connectivity signal to `OfflineQueueReplayer`: replay on every online event, re-schedule after `retryDelay` while passes leave transient failures re-enqueued, cancel on offline, coalesce overlapping triggers via the replayer's single-pass guarantee. Dependency-light by design — the package does not bundle a connectivity plugin.
+`OfflineSyncManager(client: ...)` replays the queue in the client's `offlineQueue` slot (through an internal replayer). It bridges an optional `Stream<bool>` connectivity signal: replay on every online event, re-schedule after `retryDelay` while passes leave transient failures re-enqueued, cancel on offline. It is the one guard against overlapping passes, so `syncNow()` / `runOnce()` triggers coalesce. It settles `OfflineMutations` rollbacks for each outcome before calling the user's `onOutcome`. Dependency-light by design — the package does not bundle a connectivity plugin.
 
 ### Logging Interceptors
 
@@ -537,9 +556,9 @@ Aim: >90% line coverage
 - **1.0.x**: Bug fixes, docs improvements
 - **1.1.0**: Real streaming, offline-queue replay, hardened retries/cache/dedup
 - **1.x.x**: New features, backwards compatible
-- **2.0.0**: Breaking changes
+- **2.0.0**: Breaking changes; see `MIGRATION.md`
 
-**Dart/Flutter Support**: SDK ≥3.0.0
+**Dart/Flutter Support**: Dart ^3.12.0, Flutter >=3.44.5
 
 **Design Decision**: Use stable features only; avoid experimental Dart features for maximum compatibility.
 
@@ -550,7 +569,7 @@ Aim: >90% line coverage
 1. **Metrics**: Built-in telemetry (request counts, latency)
 
 > Note: streaming downloads shipped in 1.1.0 via `ApiClient.stream()` /
-> `HttpStreamResponse`; offline-queue replay shipped via `OfflineQueueReplayer`.
+> `HttpStreamResponse`; offline-queue replay shipped via `OfflineSyncManager`.
 
 ### Design Philosophy
 

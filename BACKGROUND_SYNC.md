@@ -87,14 +87,19 @@ fetch in the same order:
 
 ```dart
 // ---- shared by both isolates ----
-OfflineSyncManager buildSync(ApiClient client, OfflineQueueStore store,
-        {Stream<bool>? onlineStream}) =>
+// The client's `offlineQueue` slot holds the store; the sync manager replays
+// it from there.
+ApiClient buildApiClient(OfflineQueueStore store) => ApiClient(
+  ApiClientConfig(
+    baseUrl: 'https://api.example.com', // plus your auth, retries, ...
+    offlineQueue: OfflineQueueInterceptor(store: store),
+  ),
+);
+
+OfflineSyncManager buildSync(ApiClient client, {Stream<bool>? onlineStream}) =>
     OfflineSyncManager(
-      replayer: OfflineQueueReplayer(
-        store: store,
-        client: client,
-        haltOnFailure: true, // dependent writes keep their order
-      ),
+      client: client,
+      haltOnFailure: true, // dependent writes keep their order
       onlineStream: onlineStream,
       replayOnStart: onlineStream != null,
       fetchSteps: [
@@ -126,8 +131,9 @@ Future<bool> runBackgroundSync() async {
   final dir = await getApplicationDocumentsDirectory();
   Hive.init(dir.path);
   final box = await Hive.openBox<String>('offline_queue');
-  final client = buildApiClient(); // your usual factory: baseUrl, auth, retries
-  final sync = buildSync(client, HiveOfflineQueueStore(box));
+  // The same factory as the app, with the store in the offlineQueue slot.
+  final client = buildApiClient(HiveOfflineQueueStore(box));
+  final sync = buildSync(client);
   try {
     // Uploads, then the fetch steps. `false` asks the OS to retry later.
     return await sync.runOnce();
@@ -152,7 +158,7 @@ Notes:
   up); anything cached purely in main-isolate memory does not — construct the
   client fresh from persistent storage.
 - Queued records deliberately persist **no** `Authorization` header; the
-  replayer attaches a fresh token via your auth interceptor, so token refresh
+  sync manager's replay attaches a fresh token via your auth interceptor, so token refresh
   works normally in the background isolate.
 
 ---
@@ -245,7 +251,8 @@ away, and WorkManager will not run it early. Ask for one extra run as soon as
 there is a network, every time a write is queued:
 
 ```dart
-OfflineQueueInterceptor(
+// In buildApiClient: the interceptor in the offlineQueue slot.
+offlineQueue: OfflineQueueInterceptor(
   store: store,
   onQueued: (_) {
     // Android only: iOS has no network trigger, so there the task would run
@@ -259,7 +266,7 @@ OfflineQueueInterceptor(
       existingWorkPolicy: ExistingWorkPolicy.replace,
     );
   },
-)
+),
 ```
 
 On the emulator this uploaded a killed app's queue two seconds after the
