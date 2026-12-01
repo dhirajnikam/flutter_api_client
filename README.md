@@ -51,7 +51,7 @@ a Markdown API reference, and a backend implementation guide.
 
 ```yaml
 dependencies:
-  flutter_api_client: ^1.9.0
+  flutter_api_client: ^2.0.0
 
 dev_dependencies:
   build_runner: ^2.15.0
@@ -226,7 +226,7 @@ flutter test --concurrency=8
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_api_client: ^1.9.0
+  flutter_api_client: ^2.0.0
 ```
 
 ```bash

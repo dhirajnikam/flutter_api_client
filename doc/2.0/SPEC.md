@@ -180,3 +180,11 @@ Run them in order. They touch overlapping files, so they're sequential, not para
 **Rules for every ticket:**
 - Leave the whole `AGENTS.md` check list green, including the example. Fix any example code you break in the same ticket.
 - Port tests, don't delete them: when an API changes, keep the test's assertion. List every deleted test and why.
+
+## As built (differences from the plan above)
+
+- **B1:** `ApiClient` runs three nested chains: auth plus `interceptors`, then the five slots, then `attemptInterceptors` on a copy of each attempt. As a result, auth reads the token once per call (a 401 still refreshes and restarts), and attempt interceptors never see cache hits or breaker fail-fasts. The offline capture code moved to `lib/src/interceptors/offline_queue/`.
+- **B3:** the rollback is registered by the interceptor when the write is queued, carried in the `mutate` tag, so a concurrent sync pass can't drop the write before its rollback is known. Tagged `mutate` writes also skip the slot's `methods` filter. A store failure gives a `Failure` and runs the rollback.
+- **B6:** `OfflineQueueReplayer` is still a file, but the package exports only `OfflineReplayReport` and `ReplayOutcome` from it.
+- **Migration:** `dart fix` fixes `ResponseType.stream` only when written as the `.stream` shorthand. The `responseHandler:` rename only renames the argument, so custom handlers are ported by hand. A trial on the 1.12 example left 3 errors, all in the offline sync setup, which `MIGRATION.md` covers. Its bundled interceptors in `interceptors:` compile, but they throw at startup.
+- **Open edge case:** with write methods added to `DedupInterceptor.methods`, two identical concurrent `mutate` calls are merged into one. This is documented in the README instead of fixed.

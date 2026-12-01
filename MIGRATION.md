@@ -65,6 +65,11 @@ chain order. In 2.0 each bundled interceptor has a typed slot, and the package
 fixes the order. A bundled interceptor (or a subclass) in either list throws an
 `ArgumentError` that names its slot.
 
+> **This compiles but fails at startup.** 1.x code that lists bundled
+> interceptors still compiles after `dart fix`, because `interceptors:` is a
+> `List<Interceptor>`. The `ArgumentError` is thrown when the `ApiClientConfig`
+> is built, so search your code for `interceptors:` before you run the app.
+
 | 1.x, in `interceptors: [...]` | 2.0 |
 |---|---|
 | `DedupInterceptor(...)` | `dedup: DedupInterceptor(...)` |
