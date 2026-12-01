@@ -83,23 +83,33 @@ Future<T> sendOwnedByOutbox<T>(Future<T> Function() send) =>
 bool get isOwnedByOutbox => Zone.current[_outboxOwnedKey] == true;
 
 /// Either store shape, adapted once so its users need not check it again.
+///
+/// Every record [take] returns counts as still stored until [remove]d. A
+/// peekable store really keeps it; a drain-only store has already handed it
+/// over, so [remove] is a no-op there and [putBack] restores one that must
+/// stay queued after all.
 class OutboxStore {
-  OutboxStore(this.store) : keepsRecords = store is PeekableOfflineQueueStore;
+  OutboxStore(this.store) : _peekable = store is PeekableOfflineQueueStore;
 
   final OfflineQueueStore store;
-
-  /// Whether records stay stored until removed (a peekable store). A
-  /// drain-only store hands every record over on [take], so nothing taken is
-  /// stored any more.
-  final bool keepsRecords;
+  final bool _peekable;
 
   /// Every pending record, in replay order.
-  Future<List<QueuedRequest>> take() => keepsRecords
+  Future<List<QueuedRequest>> take() => _peekable
       ? (store as PeekableOfflineQueueStore).peekAll()
       : store.drain();
+
+  Future<void> remove(String id) async {
+    if (_peekable) await store.remove(id);
+  }
+
+  /// Restores a record [take] returned that was not settled.
+  Future<void> putBack(QueuedRequest request) async {
+    if (!_peekable) await store.enqueue(request);
+  }
 
   /// Records a pass could send. A peekable store counts what it can read
   /// back, so an unreadable record cannot hold the count above zero forever.
   Future<int> get pendingCount async =>
-      keepsRecords ? (await take()).length : await store.length;
+      _peekable ? (await take()).length : await store.length;
 }

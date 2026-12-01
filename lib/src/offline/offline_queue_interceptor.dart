@@ -56,6 +56,8 @@ class OfflineQueueInterceptor extends Interceptor {
     if (!error.isTransient) return RejectResult(error);
     // A replay or a mutate() send is queued by its caller, never here.
     if (isOwnedByOutbox) return RejectResult(error);
+    // Never queueable (see captureWrite): skip the probe and callbacks.
+    if (req.isMultipart) return RejectResult(error);
     final online = isOnline == null ? false : await isOnline!();
     if (online) return RejectResult(error);
     final queued = captureWrite(

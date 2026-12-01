@@ -172,7 +172,6 @@ class OfflineQueueReplayer {
   Future<int> get pendingCount => _outbox.pendingCount;
 
   Future<OfflineReplayReport> _replayPass() async {
-    final persisted = _outbox.keepsRecords;
     final pending = await _outbox.take();
     if (compare != null) pending.sort(compare!);
     var succeeded = 0;
@@ -182,10 +181,10 @@ class OfflineQueueReplayer {
     for (var i = 0; i < pending.length; i++) {
       final request = pending[i];
       final atMostOnce = request.replaySafety == ReplaySafety.atMostOnce;
-      var stored = persisted;
+      var stored = true;
       Future<void> remove() async {
         if (!stored) return;
-        await store.remove(request.id);
+        await _outbox.remove(request.id);
         stored = false;
       }
 
@@ -266,7 +265,7 @@ class OfflineQueueReplayer {
         // The store could not re-persist it. Count it and carry on so the
         // remaining requests are still processed. A failed write may still
         // have left a record behind, so remove again.
-        stored = persisted && !atMostOnce;
+        stored = !atMostOnce;
         try {
           await remove();
         } catch (_) {
@@ -281,17 +280,15 @@ class OfflineQueueReplayer {
       await onOutcome?.call(request, ReplayOutcome.reEnqueued);
       if (haltOnFailure) {
         // A drain-only store already handed the tail over; put it back.
-        if (!persisted) {
-          for (final rest in pending.skip(i + 1)) {
-            try {
-              await store.enqueue(rest);
-            } catch (_) {
-              // Could not be put back, so it is lost: report it like any
-              // other dropped write and keep restoring the others.
-              deadLettered++;
-              _notifyDeadLetter(rest, null);
-              await onOutcome?.call(rest, ReplayOutcome.deadLettered);
-            }
+        for (final rest in pending.skip(i + 1)) {
+          try {
+            await _outbox.putBack(rest);
+          } catch (_) {
+            // Could not be put back, so it is lost: report it like any
+            // other dropped write and keep restoring the others.
+            deadLettered++;
+            _notifyDeadLetter(rest, null);
+            await onOutcome?.call(rest, ReplayOutcome.deadLettered);
           }
         }
         break;
