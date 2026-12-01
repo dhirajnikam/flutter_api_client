@@ -86,14 +86,14 @@ class OfflineMutations {
 
     // Marked so an OfflineQueueInterceptor on [client] leaves the queueing to
     // this method, which holds the rollback.
-    final result = await client.request<T>(
-      verb,
-      endpoint,
-      data: sendableBody(verb, body),
-      options: (options ?? const RequestOptions()).copyWith(
-        headers: {...?options?.headers, offlineReplayHeader: '1'},
+    final result = await sendOwnedByOutbox(
+      () => client.request<T>(
+        verb,
+        endpoint,
+        data: sendableBody(verb, body),
+        options: options,
+        decoder: decoder,
       ),
-      decoder: decoder,
     );
     if (result.isSuccess) return result;
 

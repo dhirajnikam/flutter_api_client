@@ -1,6 +1,5 @@
 import '../core/api_exception.dart';
 import '../core/error_classification.dart';
-import '../core/headers.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/internal_headers.dart';
 import 'offline_queue.dart';
@@ -56,9 +55,7 @@ class OfflineQueueInterceptor extends Interceptor {
     if (!methods.contains(req.method.toUpperCase())) return RejectResult(error);
     if (!error.isTransient) return RejectResult(error);
     // A replay or a mutate() send is queued by its caller, never here.
-    if (headerValue(req.headers, offlineReplayHeader) != null) {
-      return RejectResult(error);
-    }
+    if (isOwnedByOutbox) return RejectResult(error);
     final online = isOnline == null ? false : await isOnline!();
     if (online) return RejectResult(error);
     final queued = captureWrite(

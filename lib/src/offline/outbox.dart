@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../core/form_data.dart';
 import '../interceptors/internal_headers.dart';
 import 'offline_queue.dart';
@@ -63,7 +65,19 @@ QueuedRequest? captureWrite({
   );
 }
 
-/// Request header marking a send whose queueing is owned by the outbox caller
-/// (`OfflineQueueReplayer` re-enqueues its own failures, `mutate` queues its
-/// own write), so `OfflineQueueInterceptor` must not queue it a second time.
-const String offlineReplayHeader = 'x-fac-offline-replay';
+final Object _outboxOwnedKey = Object();
+
+/// Runs [send] marked as owned by the outbox: `OfflineQueueReplayer`
+/// re-enqueues its own failures and `mutate` queues its own write, so an
+/// `OfflineQueueInterceptor` on the client must not queue it a second time.
+///
+/// The mark is a zone value because these callers only have the public
+/// `ApiClient` API (which seeds no `InterceptedRequest.extra`), and a request
+/// header could be sent by any caller. Every request started inside [send]
+/// carries it, e.g. a token refresh the send triggers through the same
+/// client; none of those should be queued on the outbox's behalf either.
+Future<T> sendOwnedByOutbox<T>(Future<T> Function() send) =>
+    runZoned(send, zoneValues: {_outboxOwnedKey: true});
+
+/// Whether the current code runs inside [sendOwnedByOutbox].
+bool get isOwnedByOutbox => Zone.current[_outboxOwnedKey] == true;

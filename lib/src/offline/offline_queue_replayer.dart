@@ -311,15 +311,19 @@ class OfflineQueueReplayer {
     }
   }
 
-  Future<ApiResult<dynamic>> _send(QueuedRequest r) => client.request<dynamic>(
-        r.method,
-        r.endpoint,
-        data: sendableBody(r.method, r.body),
-        options: RequestOptions(
-          headers: {...r.headers, offlineReplayHeader: '1'},
-          queryParameters: r.queryParameters,
-          baseUrlOverride: r.baseUrlOverride,
-          includeToken: r.includeToken,
+  // Owned by the outbox: this replayer re-enqueues a failure itself, so an
+  // OfflineQueueInterceptor on [client] must not queue it again.
+  Future<ApiResult<dynamic>> _send(QueuedRequest r) => sendOwnedByOutbox(
+        () => client.request<dynamic>(
+          r.method,
+          r.endpoint,
+          data: sendableBody(r.method, r.body),
+          options: RequestOptions(
+            headers: r.headers,
+            queryParameters: r.queryParameters,
+            baseUrlOverride: r.baseUrlOverride,
+            includeToken: r.includeToken,
+          ),
         ),
       );
 }
