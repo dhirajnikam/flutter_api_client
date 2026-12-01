@@ -48,7 +48,7 @@ class CacheInterceptor extends Interceptor {
       case CacheMode.cacheOnly:
         if (entry != null) return ResolveResult(_toResponse(entry));
         return ResolveResult(
-          AdapterResponse(
+          CacheFabricatedResponse(
             statusCode: 504,
             headers: const {cacheHitHeader: cacheMissValue},
             bodyBytes: Uint8List(0),
@@ -143,7 +143,7 @@ class CacheInterceptor extends Interceptor {
     return RejectResult(error);
   }
 
-  AdapterResponse _toResponse(CacheEntry e) => AdapterResponse(
+  AdapterResponse _toResponse(CacheEntry e) => CacheFabricatedResponse(
         statusCode: e.statusCode,
         headers: {...e.headers, cacheHitHeader: cacheHitValue},
         bodyBytes: e.bodyBytes,

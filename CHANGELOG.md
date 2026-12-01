@@ -1,3 +1,21 @@
+## Unreleased
+
+### Fixed
+
+* An origin response that happens to carry an `x-fac-cache-hit` header is no
+  longer mistaken for a cache-served one: `RetryInterceptor` retries it,
+  `CacheInterceptor` caches it, and `CircuitBreakerInterceptor` counts it. The
+  bundled interceptors now recognise cache-produced responses by an internal
+  type instead of the header.
+
+### Changed
+
+* `x-fac-cache-hit` is still added to cache-produced responses, but is
+  informational only; no interceptor reads it any more.
+* `CircuitBreakerInterceptor` recognises its own fail-fast rejection by an
+  internal per-attempt send state instead of tracking the error object, so it
+  no longer depends on how `RetryInterceptor` re-wraps it. No behaviour change.
+
 ## 1.11.0
 
 **Release Date**: 2026-11-23  

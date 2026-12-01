@@ -1,4 +1,3 @@
-import '../core/headers.dart';
 import '../http/http_adapter.dart';
 import 'interceptor.dart';
 
@@ -17,22 +16,33 @@ Map<String, String> stripInternalHeaders(Map<String, String> headers) => {
         if (!isInternalHeader(entry.key)) entry.key: entry.value,
     };
 
-/// Response header the cache interceptor uses to mark responses it fabricated
+/// Response header the cache interceptor adds to responses it fabricated
 /// itself: `hit` for a body served from the store, `miss` for the synthetic
-/// 504 a `cacheOnly` miss resolves with.
+/// 504 a `cacheOnly` miss resolves with. Informational only, kept because
+/// callers read it; nothing in the package decides anything from it, since an
+/// origin can send the same header. [isCacheFabricated] is what counts.
 const String cacheHitHeader = 'x-fac-cache-hit';
 
 const String cacheHitValue = 'hit';
 
 const String cacheMissValue = 'miss';
 
+/// A response the cache interceptor produced locally instead of the origin.
+/// The type is the provenance: an origin response can never be one.
+final class CacheFabricatedResponse extends AdapterResponse {
+  CacheFabricatedResponse({
+    required super.statusCode,
+    required super.headers,
+    required super.bodyBytes,
+    super.reasonPhrase,
+  });
+}
+
 /// Whether the cache interceptor produced [res] locally (a hit, or the
 /// synthetic 504 of a `cacheOnly` miss). Such a response says nothing about
 /// the origin, so it must not be retried, re-cached, or counted towards
-/// origin health. A real origin could echo the header and be treated the same
-/// way, which is accepted.
-bool isCacheFabricated(AdapterResponse res) =>
-    headerValue(res.headers, cacheHitHeader) != null;
+/// origin health.
+bool isCacheFabricated(AdapterResponse res) => res is CacheFabricatedResponse;
 
 /// `InterceptedRequest.extra` key under which the auth interceptor records the
 /// name of the header it wrote the token to. Anything that persists or prints
