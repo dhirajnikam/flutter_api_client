@@ -1,7 +1,8 @@
-## 2.0.0
+## 2.0.0-dev.1
 
 **Release Date**: 2026-12-02  
-**Type**: Major Release (fixed interceptor order, offline outbox, ErrorMessageExtractor)  
+**Type**: Pre-release of the 2.0.0 major. Opt in with `flutter_api_client: ^2.0.0-dev.1`.  
+**Contents**: Major Release (fixed interceptor order, offline outbox, ErrorMessageExtractor)  
 **Breaking Changes**: Yes. See [MIGRATION.md](MIGRATION.md).
 
 Upgrading from 1.x: see [MIGRATION.md](MIGRATION.md). `dart fix --apply`
