@@ -58,26 +58,24 @@ class ResponseExample {
     Object? body, {
     Schema? schema,
     String? description,
-  }) =>
-      ResponseExample(
-        statusCode: 200,
-        body: body,
-        schema: schema,
-        description: description,
-      );
+  }) => ResponseExample(
+    statusCode: 200,
+    body: body,
+    schema: schema,
+    description: description,
+  );
 
   /// A `201 Created` response carrying [body].
   factory ResponseExample.created(
     Object? body, {
     Schema? schema,
     String? description,
-  }) =>
-      ResponseExample(
-        statusCode: 201,
-        body: body,
-        schema: schema,
-        description: description,
-      );
+  }) => ResponseExample(
+    statusCode: 201,
+    body: body,
+    schema: schema,
+    description: description,
+  );
 
   /// A `204 No Content` response with no body.
   factory ResponseExample.noContent({String? description}) =>
@@ -89,11 +87,10 @@ class ResponseExample {
     Object body, {
     Schema? schema,
     String? description,
-  }) =>
-      ResponseExample(
-        statusCode: statusCode,
-        body: body,
-        schema: schema,
-        description: description,
-      );
+  }) => ResponseExample(
+    statusCode: statusCode,
+    body: body,
+    schema: schema,
+    description: description,
+  );
 }

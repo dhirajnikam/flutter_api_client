@@ -19,20 +19,18 @@ import 'offline_sync.dart';
 final _dummyClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://dummyjson.com',
-    interceptors: [
-      PrettyLogger(useColors: false),
-      RetryInterceptor(
-        policy: RetryPolicy.exponential(
-          baseDelay: const Duration(milliseconds: 300),
-        ),
+    attemptInterceptors: [PrettyLogger(useColors: false)],
+    retry: RetryInterceptor(
+      policy: RetryPolicy.exponential(
+        baseDelay: const Duration(milliseconds: 300),
       ),
-      CacheInterceptor(
-        store: MemoryCacheStore(),
-        defaultPolicy: CachePolicy.staleWhileRevalidate(
-          const Duration(minutes: 2),
-        ),
+    ),
+    cache: CacheInterceptor(
+      store: MemoryCacheStore(),
+      defaultPolicy: CachePolicy.staleWhileRevalidate(
+        const Duration(minutes: 2),
       ),
-    ],
+    ),
   ),
 );
 
@@ -40,14 +38,12 @@ final _dummyClient = ApiClient(
 final _jsonPlaceholderClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://jsonplaceholder.typicode.com',
-    interceptors: [
-      PrettyLogger(useColors: false),
-      DedupInterceptor(),
-      CacheInterceptor(
-        store: MemoryCacheStore(),
-        defaultPolicy: CachePolicy.cacheFirst(),
-      ),
-    ],
+    attemptInterceptors: [PrettyLogger(useColors: false)],
+    dedup: DedupInterceptor(),
+    cache: CacheInterceptor(
+      store: MemoryCacheStore(),
+      defaultPolicy: CachePolicy.cacheFirst(),
+    ),
   ),
 );
 
@@ -55,14 +51,12 @@ final _jsonPlaceholderClient = ApiClient(
 final _dogClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://dog.ceo',
-    interceptors: [
-      PrettyLogger(useColors: false),
-      DedupInterceptor(),
-      CacheInterceptor(
-        store: MemoryCacheStore(),
-        defaultPolicy: CachePolicy.networkFirst(),
-      ),
-    ],
+    attemptInterceptors: [PrettyLogger(useColors: false)],
+    dedup: DedupInterceptor(),
+    cache: CacheInterceptor(
+      store: MemoryCacheStore(),
+      defaultPolicy: CachePolicy.networkFirst(),
+    ),
   ),
 );
 
@@ -70,10 +64,8 @@ final _dogClient = ApiClient(
 final _triviaClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://opentdb.com',
-    interceptors: [
-      PrettyLogger(useColors: false),
-      RetryInterceptor(policy: RetryPolicy.exponential(maxAttempts: 2)),
-    ],
+    attemptInterceptors: [PrettyLogger(useColors: false)],
+    retry: RetryInterceptor(policy: RetryPolicy.exponential(maxAttempts: 2)),
   ),
 );
 
@@ -135,7 +127,6 @@ Future<_OfflineSync> _startOfflineSync() async {
   final client = buildSyncClient(store, onQueued: _syncWhenConnected);
   final sync = buildSync(
     client,
-    store,
     // The plugin repeats events; distinct() gives one sync per change.
     onlineStream: Connectivity().onConnectivityChanged
         .map((r) => !r.contains(ConnectivityResult.none))
@@ -193,7 +184,6 @@ Future<bool> runBackgroundSync() async {
   final client = buildSyncClient(store);
   final sync = buildSync(
     client,
-    store,
     log: (line) => debugPrint('FAC_SYNC [background] $line'),
   );
   try {
@@ -417,11 +407,9 @@ class _JsonPlaceholderTabState extends State<_JsonPlaceholderTab> {
       'posts',
       options: const RequestOptions(queryParameters: {'_limit': '5'}),
     );
-    if (res.isSuccess) {
-      final cacheHit = res.headers['x-fac-cache-hit'] == 'hit'
-          ? ' (CACHE HIT)'
-          : '';
-      final titles = (res.data ?? [])
+    if (res is Success<List<dynamic>>) {
+      final cacheHit = res.fromCache ? ' (CACHE HIT)' : '';
+      final titles = res.data
           .map((p) => '  • [${p['id']}] ${p['title']}')
           .join('\n');
       return 'Posts [${res.statusCode}]$cacheHit:\n$titles';
@@ -550,12 +538,10 @@ class _DogTabState extends State<_DogTab> {
     final res = await _dogClient.get<Map<String, dynamic>>(
       'api/breeds/image/random',
     );
-    if (res.isSuccess) {
-      final url = res.data?['message'] as String?;
+    if (res is Success<Map<String, dynamic>>) {
+      final url = res.data['message'] as String?;
       if (url != null) setState(() => _imageUrl = url);
-      final hit = res.headers['x-fac-cache-hit'] == 'hit'
-          ? ' (CACHE HIT)'
-          : ' (network)';
+      final hit = res.fromCache ? ' (CACHE HIT)' : ' (network)';
       return 'Random dog$hit:\n$url';
     }
     return 'Error [${res.statusCode}]';
@@ -565,12 +551,10 @@ class _DogTabState extends State<_DogTab> {
     final res = await _dogClient.get<Map<String, dynamic>>(
       'api/breeds/list/all',
     );
-    if (res.isSuccess) {
+    if (res is Success<Map<String, dynamic>>) {
       final breeds =
-          (res.data?['message'] as Map?)?.keys.take(10).join(', ') ?? '(none)';
-      final hit = res.headers['x-fac-cache-hit'] == 'hit'
-          ? ' (CACHE HIT)'
-          : ' (network)';
+          (res.data['message'] as Map?)?.keys.take(10).join(', ') ?? '(none)';
+      final hit = res.fromCache ? ' (CACHE HIT)' : ' (network)';
       return 'First 10 breeds$hit:\n$breeds';
     }
     return 'Error [${res.statusCode}]';

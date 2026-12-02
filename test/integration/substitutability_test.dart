@@ -88,10 +88,10 @@ class _StreamingAdapter implements HttpAdapter, StreamingHttpAdapter {
 class _NonStreamingAdapter implements HttpAdapter {
   @override
   Future<AdapterResponse> send(AdapterRequest request) async => AdapterResponse(
-        statusCode: 200,
-        headers: const {'content-type': 'text/plain'},
-        bodyBytes: Uint8List.fromList(utf8.encode('buffered')),
-      );
+    statusCode: 200,
+    headers: const {'content-type': 'text/plain'},
+    bodyBytes: Uint8List.fromList(utf8.encode('buffered')),
+  );
 
   @override
   void close() {}
@@ -162,11 +162,7 @@ class _CountingQueueStore implements OfflineQueueStore {
   Future<void> enqueue(QueuedRequest request) async => items.add(request);
 
   @override
-  Future<List<QueuedRequest>> drain() async {
-    final out = List<QueuedRequest>.from(items);
-    items.clear();
-    return out;
-  }
+  Future<List<QueuedRequest>> peekAll() async => List.of(items);
 
   @override
   Future<void> remove(String id) async => items.removeWhere((r) => r.id == id);
@@ -176,18 +172,27 @@ class _CountingQueueStore implements OfflineQueueStore {
 }
 
 // ---------------------------------------------------------------------------
-// Bespoke ResponseHandlerInterface — a custom error-message extractor.
+// Bespoke ErrorMessageExtractor — a custom error-message extractor.
 // ---------------------------------------------------------------------------
-class _ShoutingResponseHandler implements ResponseHandlerInterface {
-  @override
-  String? handleResponse(AdapterResponse response) {
-    if (response.statusCode >= 200 && response.statusCode < 300) return null;
-    return 'CUSTOM-HANDLER: ${response.statusCode}';
-  }
+class _ShoutingExtractor implements ErrorMessageExtractor {
+  final calls = <(int, Object?)>[];
 
   @override
-  bool isHtmlOrTextResponse(String responseBody) =>
-      responseBody.trimLeft().startsWith('<');
+  String? extract(AdapterResponse response, Object? body) {
+    calls.add((response.statusCode, body));
+    if (response.statusCode == 418) return null;
+    return 'CUSTOM-HANDLER: ${response.statusCode}';
+  }
+}
+
+/// Counts decodes, to prove the error body is decoded once.
+class _CountingCodec implements ResponseJsonCodec {
+  int decodes = 0;
+  @override
+  Object? decode(String source) {
+    decodes++;
+    return const DefaultResponseJsonCodec().decode(source);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -204,82 +209,98 @@ class _StampInterceptor extends Interceptor {
   }
 }
 
-AdapterResponse _json(int status, Object body,
-        {Map<String, String> headers = const {}}) =>
-    AdapterResponse(
-      statusCode: status,
-      headers: {'content-type': 'application/json', ...headers},
-      bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode(body))),
-    );
+AdapterResponse _json(
+  int status,
+  Object body, {
+  Map<String, String> headers = const {},
+}) => AdapterResponse(
+  statusCode: status,
+  headers: {'content-type': 'application/json', ...headers},
+  bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode(body))),
+);
 
 void main() {
   group('LSP: HttpAdapter substitutability', () {
-    test('a from-scratch HttpAdapter drives ApiClient.get end to end',
-        () async {
-      final adapter = _ScriptedAdapter(
-        (req) => _json(200, {'id': 7, 'name': 'liskov'}),
-      );
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
-      );
+    test(
+      'a from-scratch HttpAdapter drives ApiClient.get end to end',
+      () async {
+        final adapter = _ScriptedAdapter(
+          (req) => _json(200, {'id': 7, 'name': 'liskov'}),
+        );
+        final client = ApiClient(
+          ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        );
 
-      final res = await client.get<Map<String, dynamic>>('users/7');
+        final res = await client.get<Map<String, dynamic>>('users/7');
 
-      expect(res.isSuccess, isTrue);
-      expect(res.data, {'id': 7, 'name': 'liskov'});
-      expect(adapter.seen.single.method, 'GET');
-    });
+        expect(res.isSuccess, isTrue);
+        expect(res.data, {'id': 7, 'name': 'liskov'});
+        expect(adapter.seen.single.method, 'GET');
+      },
+    );
 
-    test('client.close() forwards to the custom adapter (resource contract)',
-        () async {
-      final adapter = _ScriptedAdapter((req) => _json(200, const {}));
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
-      );
-      client.close();
-      expect(adapter.closed, 1);
-    });
+    test(
+      'client.close() forwards to the custom adapter (resource contract)',
+      () async {
+        final adapter = _ScriptedAdapter((req) => _json(200, const {}));
+        final client = ApiClient(
+          ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        );
+        client.close();
+        expect(adapter.closed, 1);
+      },
+    );
 
-    test('a transport-throwing adapter surfaces as a typed Failure, no crash',
-        () async {
-      final adapter = _FailingAdapter(const NetworkError('socket reset'));
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
-      );
-      final res = await client.get<Map<String, dynamic>>('thing');
-      expect(res.isFailure, isTrue);
-      expect(res.error, isA<NetworkError>());
-    });
+    test(
+      'a transport-throwing adapter surfaces as a typed Failure, no crash',
+      () async {
+        final adapter = _FailingAdapter(const NetworkError('socket reset'));
+        final client = ApiClient(
+          ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        );
+        final res = await client.get<Map<String, dynamic>>('thing');
+        expect(res.isFailure, isTrue);
+        expect(res.error, isA<NetworkError>());
+      },
+    );
   });
 
   group('LSP: StreamingHttpAdapter optional capability', () {
-    test('ApiClient.stream uses sendStreaming when the adapter provides it',
-        () async {
-      final adapter = _StreamingAdapter();
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
-      );
-      final res = await client.stream('download');
-      expect(res.isSuccess, isTrue);
-      final body = await res.data!.stream
-          .fold<List<int>>(<int>[], (a, b) => a..addAll(b));
-      expect(utf8.decode(body), 'hi!');
-      expect(adapter.streamedCalled, isTrue);
-      expect(adapter.sendCalled, isFalse);
-    });
+    test(
+      'ApiClient.stream uses sendStreaming when the adapter provides it',
+      () async {
+        final adapter = _StreamingAdapter();
+        final client = ApiClient(
+          ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        );
+        final res = await client.stream('download');
+        expect(res.isSuccess, isTrue);
+        final body = await res.data!.stream.fold<List<int>>(
+          <int>[],
+          (a, b) => a..addAll(b),
+        );
+        expect(utf8.decode(body), 'hi!');
+        expect(adapter.streamedCalled, isTrue);
+        expect(adapter.sendCalled, isFalse);
+      },
+    );
 
-    test('stream() falls back to buffering when adapter lacks the capability',
-        () async {
-      final adapter = _NonStreamingAdapter();
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
-      );
-      final res = await client.stream('download');
-      expect(res.isSuccess, isTrue);
-      final body = await res.data!.stream
-          .fold<List<int>>(<int>[], (a, b) => a..addAll(b));
-      expect(utf8.decode(body), 'buffered');
-    });
+    test(
+      'stream() falls back to buffering when adapter lacks the capability',
+      () async {
+        final adapter = _NonStreamingAdapter();
+        final client = ApiClient(
+          ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        );
+        final res = await client.stream('download');
+        expect(res.isSuccess, isTrue);
+        final body = await res.data!.stream.fold<List<int>>(
+          <int>[],
+          (a, b) => a..addAll(b),
+        );
+        expect(utf8.decode(body), 'buffered');
+      },
+    );
   });
 
   group('LSP: TokenStorage substitutability (incl. abstract defaults)', () {
@@ -298,105 +319,178 @@ void main() {
       expect(adapter.seen.single.headers['Authorization'], 'Bearer tok-123');
     });
 
-    test('abstract TokenStorage default getRefreshToken/clear are usable',
-        () async {
-      final storage = _VaultTokenStorage(<String, String?>{'access': 'a'});
-      // These rely entirely on the abstract base's default implementations.
-      expect(await storage.getRefreshToken(), isNull);
-      await storage.clear(); // default clear() nulls access via setAccessToken
-      expect(await storage.getAccessToken(), isNull);
-    });
+    test(
+      'abstract TokenStorage default getRefreshToken/clear are usable',
+      () async {
+        final storage = _VaultTokenStorage(<String, String?>{'access': 'a'});
+        // These rely entirely on the abstract base's default implementations.
+        expect(await storage.getRefreshToken(), isNull);
+        await storage
+            .clear(); // default clear() nulls access via setAccessToken
+        expect(await storage.getAccessToken(), isNull);
+      },
+    );
 
-    test('CachedTokenStorage substitutes for TokenStorage transparently',
-        () async {
-      final delegate = MemoryTokenStorage(accessToken: 'seed');
-      final TokenStorage cached = CachedTokenStorage(delegate);
-      expect(await cached.getAccessToken(), 'seed');
-      await cached.setAccessToken('updated');
-      expect(await cached.getAccessToken(), 'updated');
-      // Background write-through reaches the delegate.
-      await Future<void>.delayed(Duration.zero);
-      expect(await delegate.getAccessToken(), 'updated');
-      await cached.clear();
-      expect(await cached.getAccessToken(), isNull);
-      expect(await delegate.getAccessToken(), isNull);
-    });
+    test(
+      'CachedTokenStorage substitutes for TokenStorage transparently',
+      () async {
+        final delegate = MemoryTokenStorage(accessToken: 'seed');
+        final TokenStorage cached = CachedTokenStorage(delegate);
+        expect(await cached.getAccessToken(), 'seed');
+        await cached.setAccessToken('updated');
+        expect(await cached.getAccessToken(), 'updated');
+        // Background write-through reaches the delegate.
+        await Future<void>.delayed(Duration.zero);
+        expect(await delegate.getAccessToken(), 'updated');
+        await cached.clear();
+        expect(await cached.getAccessToken(), isNull);
+        expect(await delegate.getAccessToken(), isNull);
+      },
+    );
   });
 
   group('LSP: CacheStore substitutability', () {
-    test('a custom CacheStore is read and written by CacheInterceptor',
-        () async {
-      var hits = 0;
-      final adapter = _ScriptedAdapter((req) {
-        hits++;
-        return _json(200, {'v': hits});
-      });
-      final store = _RecordingCacheStore();
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://x.test',
-          adapter: adapter,
-          interceptors: [
-            CacheInterceptor(
+    test(
+      'a custom CacheStore is read and written by CacheInterceptor',
+      () async {
+        var hits = 0;
+        final adapter = _ScriptedAdapter((req) {
+          hits++;
+          return _json(200, {'v': hits});
+        });
+        final store = _RecordingCacheStore();
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://x.test',
+            adapter: adapter,
+            cache: CacheInterceptor(
               store: store,
               defaultPolicy: CachePolicy.cacheFirst(),
             ),
-          ],
-        ),
-      );
+          ),
+        );
 
-      final first = await client.get<Map<String, dynamic>>('data');
-      expect(first.data, {'v': 1});
-      // Second call should be served from the custom store, NOT the network.
-      final second = await client.get<Map<String, dynamic>>('data');
-      expect(second.data, {'v': 1});
-      expect(hits, 1, reason: 'cacheFirst must serve the custom store');
-      expect(store.ops, contains('write'));
-      expect(store.ops, contains('read'));
-    });
+        final first = await client.get<Map<String, dynamic>>('data');
+        expect(first.data, {'v': 1});
+        // Second call should be served from the custom store, NOT the network.
+        final second = await client.get<Map<String, dynamic>>('data');
+        expect(second.data, {'v': 1});
+        expect(hits, 1, reason: 'cacheFirst must serve the custom store');
+        expect(store.ops, contains('write'));
+        expect(store.ops, contains('read'));
+      },
+    );
   });
 
   group('LSP: OfflineQueueStore substitutability', () {
-    test('a custom queue store captures a failed mutation while offline',
-        () async {
-      final adapter = _FailingAdapter(const NetworkError('offline'));
-      final store = _CountingQueueStore();
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://x.test',
-          adapter: adapter,
-          interceptors: [
-            OfflineQueueInterceptor(
+    test(
+      'a custom queue store captures a failed mutation while offline',
+      () async {
+        final adapter = _FailingAdapter(const NetworkError('offline'));
+        final store = _CountingQueueStore();
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://x.test',
+            adapter: adapter,
+            offlineQueue: OfflineQueueInterceptor(
               store: store,
               isOnline: () async => false,
             ),
-          ],
-        ),
-      );
-      final res = await client.post<Map<String, dynamic>>('orders', {'q': 1});
-      expect(res.isFailure, isTrue);
-      expect(await store.length, 1);
-      final q = store.items.single;
-      expect(q.method, 'POST');
-      expect(q.endpoint, 'orders');
-    });
+          ),
+        );
+        final res = await client.post<Map<String, dynamic>>('orders', {'q': 1});
+        expect(res.isFailure, isTrue);
+        expect(await store.length, 1);
+        final q = store.items.single;
+        expect(q.method, 'POST');
+        expect(q.endpoint, 'orders');
+      },
+    );
   });
 
-  group('LSP: ResponseHandlerInterface substitutability', () {
-    test('a custom response handler shapes the error message', () async {
+  group('LSP: ErrorMessageExtractor substitutability', () {
+    test('a custom extractor shapes the error message', () async {
       final adapter = _ScriptedAdapter(
         (req) => _json(500, {'message': 'ignored by custom handler'}),
       );
+      final extractor = _ShoutingExtractor();
       final client = ApiClient(
         ApiClientConfig(
           baseUrl: 'https://x.test',
           adapter: adapter,
-          responseHandler: _ShoutingResponseHandler(),
+          errorMessageExtractor: extractor,
         ),
       );
       final res = await client.get<Map<String, dynamic>>('boom');
       expect(res.isFailure, isTrue);
       expect(res.errorMessage, 'CUSTOM-HANDLER: 500');
+      expect(extractor.calls.single.$2, {
+        'message': 'ignored by custom handler',
+      });
+    });
+
+    test('is called only for failures, with the body decoded once', () async {
+      final adapter = _ScriptedAdapter(
+        (req) => req.url.path.endsWith('ok')
+            ? _json(299, const {'ok': true})
+            : _json(200, const {'no': 'pe'}),
+      );
+      final extractor = _ShoutingExtractor();
+      final codec = _CountingCodec();
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          errorMessageExtractor: extractor,
+          responseJsonCodec: codec,
+          // 299 is a success and 200 a failure, so the extractor follows the
+          // client's rule rather than 2xx.
+          isSuccessStatus: (c) => c == 299,
+        ),
+      );
+      expect((await client.get<dynamic>('ok')).isSuccess, isTrue);
+      expect(extractor.calls, isEmpty);
+
+      codec.decodes = 0;
+      final res = await client.get<dynamic>('bad');
+      expect(res.errorMessage, 'CUSTOM-HANDLER: 200');
+      expect(extractor.calls.single.$1, 200);
+      expect(extractor.calls.single.$2, {'no': 'pe'});
+      expect(codec.decodes, 1);
+      expect((res.error! as HttpError).body, {'no': 'pe'});
+    });
+
+    test('a null message falls back to the built-in one', () async {
+      final adapter = _ScriptedAdapter((req) => _json(418, const {}));
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          errorMessageExtractor: _ShoutingExtractor(),
+        ),
+      );
+      final res = await client.get<dynamic>('tea');
+      expect(res.errorMessage, 'HTTP 418');
+    });
+
+    test('an undecodable body reaches the extractor as null', () async {
+      final adapter = _ScriptedAdapter(
+        (req) => AdapterResponse(
+          statusCode: 500,
+          headers: const {'content-type': 'application/json'},
+          bodyBytes: Uint8List.fromList(utf8.encode('{not json')),
+        ),
+      );
+      final extractor = _ShoutingExtractor();
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://x.test',
+          adapter: adapter,
+          errorMessageExtractor: extractor,
+        ),
+      );
+      await client.get<dynamic>('x');
+      expect(extractor.calls.single, (500, null));
     });
   });
 

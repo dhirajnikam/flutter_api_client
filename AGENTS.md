@@ -3,14 +3,29 @@
 ## Checks (the same ones CI runs)
 
 ```bash
-flutter pub get
+flutter pub get                      # CI: `flutter pub upgrade` and `downgrade`
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 dart run lakos -o /dev/null lib      # non-zero exit on an import cycle
-(cd example && dart run build_runner build --delete-conflicting-outputs \
+(cd example && flutter pub get \
+  && dart run build_runner build --delete-conflicting-outputs \
   && git diff --exit-code -- lib && flutter test)
+(cd test_fixes && flutter pub get && dart fix --compare-to-golden)
 ```
+
+- CI runs this list on Flutter 3.44.5 (Dart 3.12) and on the latest stable,
+  each at both the `flutter pub upgrade` and `flutter pub downgrade` ends.
+- Both formatters must accept the code: the Dart 3.12 one (Flutter 3.44.5) and
+  the current one. Where they disagree, change the code so both agree. The
+  usual case is a call with a positional collection literal followed by a
+  named argument: hoist the literal into a local variable.
+- `test_fixes/` holds `.dart` / `.dart.expect` pairs for `lib/fix_data.yaml`.
+  When you rename or remove a public symbol, add a transform and a pair, or
+  say in `MIGRATION.md` why `dart fix` can't do it. The folder is excluded
+  from the root analysis and from the published package.
+- Upgrade/downgrade rewrite `example/pubspec.lock`; restore it before
+  committing unless the change is on purpose.
 
 ## Import direction under `lib/src`
 
@@ -30,7 +45,7 @@ spec → http only        gen → nothing        websocket → nothing
 - `pubspec.yaml` must keep working on old and new dependencies: `build` spans two
   majors (`>=4.0.6 <6.0.0`). After touching dependencies, run the checks under
   both `flutter pub upgrade` and `flutter pub downgrade`.
-- CI runs Flutter 3.44.5 on purpose, as the older-SDK check. Do not use APIs or
+- The Flutter 3.44.5 CI cells are the older-SDK check. Do not use APIs or
   packages that need a newer Flutter (the example keeps `material.dart` for this).
 - `example/lib/*.g.dart` are generated and checked in; CI fails if they drift.
 - `doc/` is excluded from the published package (`.pubignore`).

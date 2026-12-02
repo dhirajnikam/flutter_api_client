@@ -73,7 +73,8 @@ final RegExp _yamlNumeric = RegExp(
 
 String _yamlString(String s) {
   if (s.isEmpty) return '""';
-  final needsQuoting = _yamlSpecial.hasMatch(s) ||
+  final needsQuoting =
+      _yamlSpecial.hasMatch(s) ||
       s.startsWith(' ') ||
       s.endsWith(' ') ||
       s.contains('\\') ||
@@ -112,7 +113,8 @@ String _quoteYaml(String s) {
       default:
         if (code < 0x20 || code == 0x7F) {
           buf.write(
-              '\\x${code.toRadixString(16).padLeft(2, '0').toUpperCase()}');
+            '\\x${code.toRadixString(16).padLeft(2, '0').toUpperCase()}',
+          );
         } else {
           buf.writeCharCode(code);
         }

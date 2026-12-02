@@ -28,14 +28,16 @@ class CachedTokenStorage implements TokenStorage {
   Future<void> _pendingWrites = Future<void>.value();
 
   void _enqueueWrite(Future<void> Function() write) {
-    _pendingWrites = _pendingWrites.then((_) => write()).then(
-      (_) {},
-      onError: (Object e, StackTrace st) {
-        try {
-          onWriteError?.call(e, st);
-        } catch (_) {}
-      },
-    );
+    _pendingWrites = _pendingWrites
+        .then((_) => write())
+        .then(
+          (_) {},
+          onError: (Object e, StackTrace st) {
+            try {
+              onWriteError?.call(e, st);
+            } catch (_) {}
+          },
+        );
   }
 
   @override
@@ -67,20 +69,6 @@ class CachedTokenStorage implements TokenStorage {
     _refreshLoaded = true;
     _enqueueWrite(() => _delegate.setRefreshToken(token));
   }
-
-  /// Fire-and-forget alias for [setAccessToken] when the caller does not need
-  /// the [Future]: updates the cache immediately and persists in the
-  /// background.
-  @Deprecated(
-    'Use setAccessToken. To be removed in 2.0.0.',
-  )
-  void updateAccessToken(String? token) => setAccessToken(token);
-
-  /// Fire-and-forget alias for [setRefreshToken]; see [updateAccessToken].
-  @Deprecated(
-    'Use setRefreshToken. To be removed in 2.0.0.',
-  )
-  void updateRefreshToken(String? token) => setRefreshToken(token);
 
   /// Drops the in-memory cache. Next read will hit the delegate.
   void clearCache() {

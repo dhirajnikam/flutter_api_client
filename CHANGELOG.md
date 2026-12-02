@@ -1,3 +1,113 @@
+## 2.0.0-dev.1
+
+**Release Date**: 2026-12-02  
+**Type**: Pre-release of the 2.0.0 major. Opt in with `flutter_api_client: ^2.0.0-dev.1`.  
+**Contents**: Major Release (fixed interceptor order, offline outbox, ErrorMessageExtractor)  
+**Breaking Changes**: Yes. See [MIGRATION.md](MIGRATION.md).
+
+Upgrading from 1.x: see [MIGRATION.md](MIGRATION.md). `dart fix --apply`
+makes the renames (the package ships `lib/fix_data.yaml`); the guide covers
+the rest, including the silent changes.
+
+### Breaking
+
+* The SDK floor is Dart 3.12 / Flutter 3.44.5 (`sdk: ^3.12.0`,
+  `flutter: ">=3.44.5"`).
+* `OfflineQueueInterceptor`, `OfflineQueueStore`, `QueuedRequest` and the
+  rest of `offline_queue.dart` moved from `lib/src/offline/` to
+  `lib/src/interceptors/offline_queue/`. They are still exported from
+  `package:flutter_api_client/flutter_api_client.dart`; only deep `src/`
+  imports need updating.
+* `AdapterResponse`, `RetryPolicy` and `CachePolicy` (with `CacheMode`) moved
+  to `lib/src/core/`. They are still exported from
+  `package:flutter_api_client/flutter_api_client.dart`; only deep `src/`
+  imports need updating.
+* `RequestOptions.retryPolicy` is typed `RetryPolicy?` and
+  `RequestOptions.cachePolicy` is typed `CachePolicy?`.
+* `RetryPolicyInterface` and `CachePolicyInterface` are removed. Use
+  `RetryPolicy` and `CachePolicy`.
+* Removed the 1.x deprecations:
+  * `ApiResult.dataOrNull` / `errorOrNull`: use `data` / `error`.
+  * `RequestOptions.tag` (and its constructor and `copyWith` parameter).
+  * `ResponseType.stream`: use `ResponseType.bytes`, or `ApiClient.stream`
+    for an unbuffered body.
+  * `CachedTokenStorage.updateAccessToken` / `updateRefreshToken`: use
+    `setAccessToken` / `setRefreshToken`.
+  * `ApiClientInterface`: depend on `ApiClient`.
+  * `ClientCustomization` and the `customization:` parameter of
+    `ApiClientConfig.withToken` / `.withStorage` / `.test`. The factories now
+    take `defaultHeaders`, `defaultAccept`, `defaultAcceptLanguage`,
+    `defaultContentType`, `authHeaderName`, `bodySerializer`,
+    `responseJsonCodec`, `charset`, `queryEncoder` and `isSuccessStatus`
+    directly, with the main constructor's defaults.
+  * `OfflineAutoReplay`: use `OfflineSyncManager` with `onlineStream`.
+  * `GraphQLException`: read `GraphQLResponse.errors`.
+* `ErrorMessageExtractor` replaces `ResponseHandlerInterface` and
+  `ResponseHandler`, and `ApiClientConfig.responseHandler` becomes
+  `errorMessageExtractor`. `extract(AdapterResponse response, Object? body)`
+  is called only for responses `isSuccessStatus` treats as failures; `body` is
+  decoded once with `responseJsonCodec` (`null` when empty or undecodable),
+  and returning `null` falls back to `HTTP <status>`.
+  `DefaultErrorMessageExtractor({charset})` keeps the 1.12 message rules.
+  `ResponseHandlerInterface.isHtmlOrTextResponse` is gone.
+* `Success` gains `fromCache` (default `false`): `true` for a cache hit, a
+  304 the cache revalidated, and the cached body served when the network
+  failed, including for dedup followers that share such a response. The
+  `x-fac-cache-hit` response header is no longer added (silent change); read
+  `fromCache` instead. A `cacheOnly` miss is still a 504 `Failure`.
+* The package owns the interceptor order. `ApiClientConfig` (and
+  `.withToken` / `.withStorage` / `.test`) takes the bundled interceptors in
+  typed slots: `dedup:`, `cache:`, `offlineQueue:`, `circuitBreaker:` and
+  `retry:`. The chain is fixed, outermost first: auth → `interceptors` →
+  dedup → cache → offline queue → circuit breaker → retry →
+  `attemptInterceptors` → transport (silent change for apps that listed the
+  bundled interceptors in another order).
+* `interceptors:` takes only custom interceptors, and they run once per call
+  (again only when an auth refresh restarts the call), before dedup and cache,
+  so headers they add count in the cache and dedup key. The new
+  `attemptInterceptors:` run on every retry attempt, next to the transport,
+  on a copy of the request: headers they add are not in the cache or dedup
+  key and are not stored with a queued write, and a cache hit never reaches
+  them. Put `PrettyLogger`, `CurlLogger` and request signing there.
+* A `DedupInterceptor`, `CacheInterceptor`, `OfflineQueueInterceptor`,
+  `CircuitBreakerInterceptor` or `RetryInterceptor` (or a subclass) in
+  `interceptors:` or `attemptInterceptors:` throws an `ArgumentError` naming
+  the slot to use, when the `ApiClientConfig` is built.
+* `OfflineQueueInterceptor` no longer tracks the copy it queued per retry
+  attempt (1.12's `onResponse` override is gone). In its slot it sees only a
+  call's final error, so a write is queued at most once per call and never
+  after a retry delivered it, a cancel ended it, or the server answered.
+* Offline writes are captured only by the `OfflineQueueInterceptor` in the
+  `offlineQueue` slot, from the resolved request: the pinned base URL, the
+  merged default and extra headers, and the configured credential header left
+  out. `ApiClient.offlineQueue` returns that interceptor.
+* `OfflineMutations({required ApiClient client})`: the `store:` parameter is
+  removed; the client must have an `offlineQueue`, and `mutate` throws a
+  `StateError` (before `apply`) without one. `mutate` sends its write tagged
+  for the interceptor, which queues it on any transient error (its `isOnline`
+  probe and `methods` filter do not apply) with `mutate`'s `priority` and
+  `replaySafety`. The interceptor's `onQueued` now fires for `mutate` writes.
+  A write that cannot be queued (a `FormData` body, or the store failed) is
+  rolled back.
+* `OfflineMutations.buildReplayer` and `OfflineMutations.handleOutcome` are
+  removed. An `OfflineSyncManager` on the same client runs a `mutate`
+  rollback when its write is dead-lettered, before calling `onOutcome`.
+* `OfflineQueueReplayer` is no longer exported (with it go `replay()` and
+  1.12's `pendingCount`). `OfflineSyncManager({required ApiClient client,
+  ...})` replaces `OfflineSyncManager(replayer: ...)` and takes the replay
+  options itself: `maxAttempts`, `compare`, `haltOnFailure`,
+  `neverSentMaxAge`, `onDeadLetter` and `onOutcome`, next to `onlineStream`,
+  `retryDelay`, `replayOnStart`, `onReport` and `fetchSteps`. Its store is the
+  client's `offlineQueue` store (a `StateError` without one). It adds
+  `pendingCount`; run a pass with `syncNow()` or `runOnce()`. It is the one
+  guard against overlapping passes. `ReplayOutcome` and `OfflineReplayReport`
+  are still exported.
+* `OfflineQueueStore` is exactly `enqueue`, `peekAll`, `remove(id)` and
+  `length`: `drain()` is removed and `PeekableOfflineQueueStore` is merged
+  into it. A custom store must implement `peekAll` and `remove`. Records stay
+  stored until each one settles, so a replay pass can no longer drop a
+  drain-only store's tail. The persisted `QueuedRequest` JSON is unchanged.
+
 ## 1.12.0
 
 **Release Date**: 2026-12-01  

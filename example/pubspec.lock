@@ -220,7 +220,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "1.12.0"
+    version: "2.0.0-dev.1"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -750,4 +750,4 @@ packages:
     version: "3.1.4"
 sdks:
   dart: ">=3.13.0 <4.0.0"
-  flutter: ">=3.38.4"
+  flutter: ">=3.44.5"

@@ -5,8 +5,8 @@ import '../core/api_exception.dart';
 import '../core/error_classification.dart';
 import '../core/api_result.dart';
 import '../core/request_options.dart';
-import 'offline_queue.dart';
-import 'outbox.dart';
+import '../interceptors/offline_queue/offline_queue.dart';
+import '../interceptors/offline_queue/outbox.dart';
 
 /// What happened to a single request during a replay pass.
 enum ReplayOutcome {
@@ -26,7 +26,7 @@ enum ReplayOutcome {
   deadLettered,
 }
 
-/// Outcome of an [OfflineQueueReplayer.replay] pass.
+/// Outcome of one `OfflineSyncManager` replay pass.
 class OfflineReplayReport {
   const OfflineReplayReport({
     this.succeeded = 0,
@@ -56,13 +56,9 @@ class OfflineReplayReport {
       'deadLettered: $deadLettered)';
 }
 
-/// Re-issues the pending mutations in an [OfflineQueueStore] through a live
-/// [ApiClient].
-///
-/// Without this, [OfflineQueueInterceptor] enqueues failed writes that are
-/// never sent. The replayer is the engine that actually delivers them — call
-/// [replay] when connectivity returns (e.g. from a `connectivity_plus`
-/// listener; this package does not bundle one to stay dependency-light).
+/// Package-internal (not exported; `OfflineSyncManager` is the public
+/// module): re-issues the pending mutations in an [OfflineQueueStore] through
+/// a live [ApiClient], one pass per [replay] call.
 ///
 /// Safety properties:
 /// - Requests replay in priority-then-`createdAt` order (the stores sort on
@@ -80,17 +76,14 @@ class OfflineReplayReport {
 ///   that long, so a host that stays down cannot hold it forever.
 /// - A request that reaches the server and is rejected (non network/timeout)
 ///   is dropped — replaying it would not help.
-/// - Overlapping [replay] calls share one pass: a second call while a pass is
-///   in flight returns the same future instead of double-sending the queue.
-/// - When the store is a [PeekableOfflineQueueStore] (both built-in stores
-///   are), requests stay persisted until each one is individually settled, so
-///   a crash mid-replay cannot lose the not-yet-sent tail. Replay is
+/// - Requests stay persisted until each one is individually settled, so a
+///   crash mid-replay cannot lose the not-yet-sent tail. Replay is
 ///   at-least-once by default: a crash after a send but before the matching
 ///   remove means that one request is resent on the next pass. A request
 ///   marked [ReplaySafety.atMostOnce] is instead removed *before* its send, so
 ///   an interruption drops it rather than duplicating a non-idempotent write.
-///   Stores that only implement [OfflineQueueStore] use the
-///   destructive-drain path (at-most-once for every request).
+/// - It has no overlap guard of its own: the sync manager runs one pass at a
+///   time.
 class OfflineQueueReplayer {
   OfflineQueueReplayer({
     required this.store,
@@ -102,9 +95,9 @@ class OfflineQueueReplayer {
     this.neverSentMaxAge,
     this.haltOnFailure = false,
   }) : assert(
-          neverSentMaxAge == null || neverSentMaxAge >= Duration.zero,
-          'neverSentMaxAge must not be negative',
-        );
+         neverSentMaxAge == null || neverSentMaxAge >= Duration.zero,
+         'neverSentMaxAge must not be negative',
+       );
 
   final OfflineQueueStore store;
 
@@ -136,55 +129,35 @@ class OfflineQueueReplayer {
   /// callers can order by endpoint, method, custom header, or anything else.
   final Comparator<QueuedRequest>? compare;
 
-  /// Optional per-request callback fired after each request's terminal outcome
-  /// in a pass; awaited before moving to the next request. An optimistic layer
-  /// uses it to commit or roll back local state ([OfflineMutations] wires this
-  /// automatically). A throw aborts the remaining requests in the pass.
+  /// Optional per-request callback fired after each request's outcome in a
+  /// pass; awaited before moving to the next request. A throw aborts the
+  /// remaining requests in the pass.
   final FutureOr<void> Function(QueuedRequest request, ReplayOutcome outcome)?
-      onOutcome;
+  onOutcome;
 
   /// When `true`, a pass stops at the first request that is put back for a
   /// later pass, so nothing ordered after it is sent ahead of it — use it when
   /// later writes depend on earlier ones (create the order, then its items).
   /// The requests after it stay queued untouched and are not counted in the
-  /// report (a store without `peekAll` has them put back; one that cannot be
-  /// put back is dead-lettered). A dead-lettered request does not stop the pass. Defaults to
+  /// report. A dead-lettered request does not stop the pass. Defaults to
   /// `false`: every request is tried each pass.
   final bool haltOnFailure;
 
-  Future<OfflineReplayReport>? _inFlight;
-
   /// Replays every pending request once, returning a report of how each one
-  /// fared. Concurrent calls while a pass is running await that same pass.
-  Future<OfflineReplayReport> replay() {
-    final running = _inFlight;
-    if (running != null) return running;
-    final pass = _replayPass().whenComplete(() => _inFlight = null);
-    _inFlight = pass;
-    return pass;
-  }
-
-  late final _outbox = OutboxStore(store);
-
-  /// Number of queued requests the next [replay] pass would try. Unlike
-  /// `store.length`, a record a peekable store cannot read back is not
-  /// counted, since no pass can send it.
-  Future<int> get pendingCount => _outbox.pendingCount;
-
-  Future<OfflineReplayReport> _replayPass() async {
-    final pending = await _outbox.take();
+  /// fared.
+  Future<OfflineReplayReport> replay() async {
+    final pending = await store.peekAll();
     if (compare != null) pending.sort(compare!);
     var succeeded = 0;
     var reEnqueued = 0;
     var deadLettered = 0;
 
-    for (var i = 0; i < pending.length; i++) {
-      final request = pending[i];
+    for (final request in pending) {
       final atMostOnce = request.replaySafety == ReplaySafety.atMostOnce;
       var stored = true;
       Future<void> remove() async {
         if (!stored) return;
-        await _outbox.remove(request.id);
+        await store.remove(request.id);
         stored = false;
       }
 
@@ -244,7 +217,8 @@ class OfflineQueueReplayer {
       final neverSent = error?.neverSent ?? false;
       final next = neverSent ? request : request.withAttempt();
       final maxAge = neverSentMaxAge;
-      final expired = neverSent &&
+      final expired =
+          neverSent &&
           maxAge != null &&
           DateTime.now().difference(request.createdAt) >= maxAge;
       // Any other transient failure is ambiguous: the request may have reached
@@ -278,21 +252,8 @@ class OfflineQueueReplayer {
       }
       reEnqueued++;
       await onOutcome?.call(request, ReplayOutcome.reEnqueued);
-      if (haltOnFailure) {
-        // A drain-only store already handed the tail over; put it back.
-        for (final rest in pending.skip(i + 1)) {
-          try {
-            await _outbox.putBack(rest);
-          } catch (_) {
-            // Could not be put back, so it is lost: report it like any
-            // other dropped write and keep restoring the others.
-            deadLettered++;
-            _notifyDeadLetter(rest, null);
-            await onOutcome?.call(rest, ReplayOutcome.deadLettered);
-          }
-        }
-        break;
-      }
+      // The rest stay stored, untouched, for a later pass.
+      if (haltOnFailure) break;
     }
 
     return OfflineReplayReport(
@@ -315,16 +276,16 @@ class OfflineQueueReplayer {
   // Owned by the outbox: this replayer re-enqueues a failure itself, so an
   // OfflineQueueInterceptor on [client] must not queue it again.
   Future<ApiResult<dynamic>> _send(QueuedRequest r) => client.request<dynamic>(
-        r.method,
-        r.endpoint,
-        data: sendableBody(r.method, r.body),
-        options: ownedByOutbox(
-          RequestOptions(
-            headers: r.headers,
-            queryParameters: r.queryParameters,
-            baseUrlOverride: r.baseUrlOverride,
-            includeToken: r.includeToken,
-          ),
-        ),
-      );
+    r.method,
+    r.endpoint,
+    data: sendableBody(r.method, r.body),
+    options: ownedByOutbox(
+      RequestOptions(
+        headers: r.headers,
+        queryParameters: r.queryParameters,
+        baseUrlOverride: r.baseUrlOverride,
+        includeToken: r.includeToken,
+      ),
+    ),
+  );
 }

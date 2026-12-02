@@ -1,36 +1,29 @@
 /// Persists pending mutations while offline. Pluggable so users wire their
 /// own storage backend.
+///
+/// A record stays stored until it is [remove]d: the replay pass reads with
+/// [peekAll] and removes each request as it settles, so a crash mid-replay
+/// cannot lose the not-yet-sent tail.
 abstract class OfflineQueueStore {
   /// Appends [request] to the queue.
   Future<void> enqueue(QueuedRequest request);
 
-  /// Removes and returns all pending requests in replay order
+  /// Returns every pending request in replay order WITHOUT removing it
   /// (see [compareQueuedRequests]: priority first, then oldest first).
-  Future<List<QueuedRequest>> drain();
+  /// Skip a record that cannot be read rather than throwing.
+  Future<List<QueuedRequest>> peekAll();
 
   /// Removes the request with the given [id], if present.
   Future<void> remove(String id);
 
-  /// Number of pending requests.
+  /// Number of stored records.
   Future<int> get length;
-}
-
-/// An [OfflineQueueStore] that can also be read non-destructively.
-///
-/// `OfflineQueueReplayer` prefers this capability when the store provides it:
-/// requests stay persisted until each one is individually removed after being
-/// resent, so a crash mid-replay cannot lose the not-yet-sent tail the way a
-/// destructive [OfflineQueueStore.drain] can. Custom stores that only
-/// implement [OfflineQueueStore] are replayed through the drain-based path.
-abstract class PeekableOfflineQueueStore implements OfflineQueueStore {
-  /// Returns all pending requests in replay order WITHOUT removing them.
-  Future<List<QueuedRequest>> peekAll();
 }
 
 /// Default replay ordering: higher [QueuedRequest.priority] first, then oldest
 /// [QueuedRequest.createdAt] first, with [QueuedRequest.id] as a stable final
-/// tiebreak. Stores sort by this on [OfflineQueueStore.drain]; the replayer can
-/// override it with a custom comparator.
+/// tiebreak. Stores sort by this on [OfflineQueueStore.peekAll]; the sync
+/// manager can override it with a custom comparator.
 int compareQueuedRequests(QueuedRequest a, QueuedRequest b) {
   final byPriority = b.priority.compareTo(a.priority); // higher first
   if (byPriority != 0) return byPriority;
@@ -99,8 +92,8 @@ class QueuedRequest {
   final String? baseUrlOverride;
 
   /// Replay priority; higher values replay first (default `0`). Ties break on
-  /// [createdAt] then [id]. Override ordering wholesale with a comparator on the
-  /// replayer if priority alone is not enough.
+  /// [createdAt] then [id]. Override ordering wholesale with
+  /// `OfflineSyncManager.compare` if priority alone is not enough.
   final int priority;
 
   /// Delivery guarantee when a replay pass is interrupted mid-send. Defaults
@@ -115,35 +108,35 @@ class QueuedRequest {
 
   /// Returns a copy with [attempts] incremented by one.
   QueuedRequest withAttempt() => QueuedRequest(
-        id: id,
-        method: method,
-        endpoint: endpoint,
-        headers: headers,
-        body: body,
-        createdAt: createdAt,
-        attempts: attempts + 1,
-        queryParameters: queryParameters,
-        baseUrlOverride: baseUrlOverride,
-        priority: priority,
-        replaySafety: replaySafety,
-        includeToken: includeToken,
-      );
+    id: id,
+    method: method,
+    endpoint: endpoint,
+    headers: headers,
+    body: body,
+    createdAt: createdAt,
+    attempts: attempts + 1,
+    queryParameters: queryParameters,
+    baseUrlOverride: baseUrlOverride,
+    priority: priority,
+    replaySafety: replaySafety,
+    includeToken: includeToken,
+  );
 
   /// JSON representation for persistent stores.
   Map<String, Object?> toJson() => {
-        'id': id,
-        'method': method,
-        'endpoint': endpoint,
-        'headers': headers,
-        'body': body,
-        'createdAt': createdAt.toIso8601String(),
-        'attempts': attempts,
-        if (queryParameters != null) 'queryParameters': queryParameters,
-        if (baseUrlOverride != null) 'baseUrlOverride': baseUrlOverride,
-        'priority': priority,
-        'replaySafety': replaySafety.name,
-        if (!includeToken) 'includeToken': false,
-      };
+    'id': id,
+    'method': method,
+    'endpoint': endpoint,
+    'headers': headers,
+    'body': body,
+    'createdAt': createdAt.toIso8601String(),
+    'attempts': attempts,
+    if (queryParameters != null) 'queryParameters': queryParameters,
+    if (baseUrlOverride != null) 'baseUrlOverride': baseUrlOverride,
+    'priority': priority,
+    'replaySafety': replaySafety.name,
+    if (!includeToken) 'includeToken': false,
+  };
 
   /// Strict parse; throws [FormatException] on a malformed record.
   factory QueuedRequest.fromJson(Map<String, Object?> json) {
@@ -156,8 +149,8 @@ class QueuedRequest {
 
   /// Lenient parse that returns `null` instead of throwing when a record is
   /// malformed. Persistent stores use this so one corrupt entry cannot poison
-  /// an entire [OfflineQueueStore.drain] (which would silently drop every
-  /// other pending mutation).
+  /// an entire [OfflineQueueStore.peekAll] (which would hold up every other
+  /// pending mutation).
   static QueuedRequest? tryFromJson(Map<String, Object?> json) {
     final id = json['id'];
     final method = json['method'];
@@ -229,7 +222,7 @@ class QueuedRequest {
 
 /// Default in-memory queue store (volatile). Replace with a persistent
 /// implementation for real offline support.
-class InMemoryOfflineQueueStore implements PeekableOfflineQueueStore {
+class InMemoryOfflineQueueStore implements OfflineQueueStore {
   final List<QueuedRequest> _items = [];
 
   @override
@@ -237,16 +230,8 @@ class InMemoryOfflineQueueStore implements PeekableOfflineQueueStore {
     _items.add(request);
   }
 
-  @override
-  Future<List<QueuedRequest>> drain() async {
-    // Honour the OfflineQueueStore.drain contract (priority first, then oldest
-    // createdAt), matching HiveOfflineQueueStore. Insertion order usually agrees
-    // on createdAt, but priority and re-enqueues require an explicit sort.
-    final out = List<QueuedRequest>.from(_items)..sort(compareQueuedRequests);
-    _items.clear();
-    return out;
-  }
-
+  // Insertion order usually agrees on createdAt, but priority and re-enqueues
+  // need the explicit sort.
   @override
   Future<List<QueuedRequest>> peekAll() async =>
       List<QueuedRequest>.from(_items)..sort(compareQueuedRequests);

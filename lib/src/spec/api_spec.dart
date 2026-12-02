@@ -65,15 +65,15 @@ class EndpointSpec {
   /// recompiling a fixed regex on every probe is overhead the problem does not
   /// require.
   RegExp get pathPattern => _pathPattern ??= RegExp(
-        '^${path.replaceAllMapped(pathPlaceholder, (_) => r'([^/]+)')}\$',
-      );
+    '^${path.replaceAllMapped(pathPlaceholder, (_) => r'([^/]+)')}\$',
+  );
   RegExp? _pathPattern;
 
   /// The placeholder names in [path], in order (e.g. `['id']` for
   /// `/users/{id}`). Memoized — derived purely from the immutable `path`.
   List<String> get pathParamNames => _pathParamNames ??= [
-        for (final m in pathPlaceholder.allMatches(path)) m.group(1)!,
-      ];
+    for (final m in pathPlaceholder.allMatches(path)) m.group(1)!,
+  ];
   List<String>? _pathParamNames;
 }
 
@@ -174,7 +174,7 @@ class ApiSpec {
       pathParams: pathParams,
       queryParams: queryParams,
       request: request,
-      responses: [if (response != null) response, ...?responses],
+      responses: [?response, ...?responses],
     );
     endpoints.add(ep);
     return ep;
@@ -197,17 +197,16 @@ class EndpointGroup {
     RequestExample? request,
     ResponseExample? response,
     List<ResponseExample>? responses,
-  }) =>
-      _spec.endpoint(
-        methodAndPath,
-        summary: summary,
-        description: description,
-        tag: _tag,
-        auth: auth,
-        pathParams: pathParams,
-        queryParams: queryParams,
-        request: request,
-        response: response,
-        responses: responses,
-      );
+  }) => _spec.endpoint(
+    methodAndPath,
+    summary: summary,
+    description: description,
+    tag: _tag,
+    auth: auth,
+    pathParams: pathParams,
+    queryParams: queryParams,
+    request: request,
+    response: response,
+    responses: responses,
+  );
 }

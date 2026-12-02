@@ -1,6 +1,6 @@
 name: flutter_api_client
 description: "Type-safe HTTP client for Flutter/Dart with retries, cache, dedup, refresh-queue auth, cancel tokens, and a spec-driven mock + docs + backend-guide generator."
-version: 1.12.0
+version: 2.0.0-dev.1
 homepage: https://github.com/dhirajnikam/flutter_api_client
 repository: https://github.com/dhirajnikam/flutter_api_client
 issue_tracker: https://github.com/dhirajnikam/flutter_api_client/issues
@@ -13,7 +13,8 @@ topics:
   - openapi
 
 environment:
-  sdk: ^3.0.0
+  sdk: ^3.12.0
+  flutter: ">=3.44.5"
 
 executables:
   gen: gen

@@ -51,16 +51,18 @@ void main() {
       remove();
     });
 
-    test('whenCancelled does not resolve after dispose-without-cancel',
-        () async {
-      final token = CancelToken();
-      token.dispose();
-      var resolved = false;
-      // ignore: unawaited_futures
-      token.whenCancelled.then((_) => resolved = true);
-      await Future<void>.delayed(Duration.zero);
-      expect(resolved, false);
-    });
+    test(
+      'whenCancelled does not resolve after dispose-without-cancel',
+      () async {
+        final token = CancelToken();
+        token.dispose();
+        var resolved = false;
+        // ignore: unawaited_futures
+        token.whenCancelled.then((_) => resolved = true);
+        await Future<void>.delayed(Duration.zero);
+        expect(resolved, false);
+      },
+    );
   });
 
   group('CancelToken', () {
@@ -99,14 +101,16 @@ void main() {
       expect(fired, 1);
     });
 
-    test('a listener that throws does not abort cancellation of the others',
-        () {
-      final token = CancelToken();
-      var second = false;
-      token.addListener((_) => throw StateError('rude listener'));
-      token.addListener((_) => second = true);
-      token.cancel(); // must not propagate the StateError
-      expect(second, true, reason: 'one bad listener cannot poison the rest');
-    });
+    test(
+      'a listener that throws does not abort cancellation of the others',
+      () {
+        final token = CancelToken();
+        var second = false;
+        token.addListener((_) => throw StateError('rude listener'));
+        token.addListener((_) => second = true);
+        token.cancel(); // must not propagate the StateError
+        expect(second, true, reason: 'one bad listener cannot poison the rest');
+      },
+    );
   });
 }

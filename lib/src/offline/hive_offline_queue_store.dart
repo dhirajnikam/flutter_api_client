@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:hive/hive.dart';
 
-import 'offline_queue.dart';
+import '../interceptors/offline_queue/offline_queue.dart';
 
 /// Persistent Hive-backed queue store.
-class HiveOfflineQueueStore implements PeekableOfflineQueueStore {
+class HiveOfflineQueueStore implements OfflineQueueStore {
   HiveOfflineQueueStore(this.box);
 
   /// The Hive box holding one JSON-encoded [QueuedRequest] per id.
@@ -34,13 +34,6 @@ class HiveOfflineQueueStore implements PeekableOfflineQueueStore {
       if (parsed != null) out.add(parsed);
     }
     return out..sort(compareQueuedRequests);
-  }
-
-  @override
-  Future<List<QueuedRequest>> drain() async {
-    final out = _decodeAll();
-    await box.clear();
-    return out;
   }
 
   @override

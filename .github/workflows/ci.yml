@@ -10,25 +10,46 @@ permissions:
 
 jobs:
   test:
+    name: Flutter ${{ matrix.flutter.version || matrix.flutter.channel }} (pub ${{ matrix.deps }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter:
+          # The oldest supported SDK (Dart 3.12.2).
+          - version: 3.44.5
+          # The latest stable, floating.
+          - channel: stable
+        # Both ends of every dependency range in pubspec.yaml.
+        deps: [upgrade, downgrade]
     steps:
       # NOTE: pinned to major tags; switch to commit SHAs if policy requires it.
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.44.5
+          # Empty for the floating cell: the latest release on the channel.
+          flutter-version: ${{ matrix.flutter.version }}
           channel: stable
           cache: true
-      - run: flutter pub get
+      - run: flutter pub ${{ matrix.deps }}
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
       # Fails on an import cycle between files under lib/.
       - run: dart run lakos -o /dev/null lib
-      # The builder path: regenerate the example and require no diff.
+      # The builder path: regenerate the example and require no diff. The
+      # generated files are the same at both dependency ends; only the
+      # example's pubspec.lock changes, and it is outside lib/.
       - working-directory: example
         run: |
+          flutter pub ${{ matrix.deps }}
           dart run build_runner build --delete-conflicting-outputs
           git diff --exit-code -- lib
           flutter test
+      # lib/fix_data.yaml: apply the fixes to test_fixes/*.dart and compare
+      # with the .dart.expect goldens.
+      - working-directory: test_fixes
+        run: |
+          flutter pub get
+          dart fix --compare-to-golden

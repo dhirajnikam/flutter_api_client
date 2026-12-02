@@ -1,18 +1,24 @@
 import 'dart:async';
 
+import '../client/api_client.dart';
+import '../core/api_exception.dart';
+import '../interceptors/offline_queue/offline_queue.dart';
+import '../interceptors/offline_queue/offline_queue_interceptor.dart';
+import '../interceptors/offline_queue/outbox.dart';
 import 'offline_queue_replayer.dart';
 
-/// Drives [OfflineQueueReplayer] automatically from a connectivity signal.
+/// Delivers the writes the client's [OfflineQueueInterceptor] queued.
 ///
-/// The offline pipeline has three parts: `OfflineQueueInterceptor` captures
-/// failed writes, [OfflineQueueReplayer] delivers them, and this manager
-/// decides *when* to deliver. Feed it any `Stream<bool>` that emits `true`
-/// when the device comes online (e.g. mapped from a `connectivity_plus`
-/// stream — this package stays dependency-light and does not bundle one):
+/// The offline pipeline has two public parts: the interceptor in the
+/// `ApiClientConfig.offlineQueue` slot captures failed writes, and this
+/// manager replays them through the same [client] and decides *when*. Feed
+/// it any `Stream<bool>` that emits `true` when the device comes online (e.g.
+/// mapped from a `connectivity_plus` stream — this package stays
+/// dependency-light and does not bundle one), or call [syncNow] yourself:
 ///
 /// ```dart
 /// final sync = OfflineSyncManager(
-///   replayer: replayer,
+///   client: client, // configured with an `offlineQueue`
 ///   onlineStream: Connectivity()
 ///       .onConnectivityChanged
 ///       .map((r) => !r.contains(ConnectivityResult.none)),
@@ -23,9 +29,24 @@ import 'offline_queue_replayer.dart';
 /// await sync.dispose();
 /// ```
 ///
-/// Behavior:
-/// - Every `true` event triggers a replay pass (concurrent triggers coalesce
-///   into one pass via the replayer).
+/// Each pass replays every queued request once, in priority-then-oldest order
+/// (or [compare]'s), through [client], so a fresh auth token is attached and
+/// the persisted query parameters and base URL are restored:
+/// - A success removes the request.
+/// - A transient failure (network/timeout) puts it back with one more attempt;
+///   at [maxAttempts] it is dead-lettered. A failure that provably never sent
+///   it (`NetworkError.sent == false`, e.g. an open circuit) uses no attempt;
+///   [neverSentMaxAge] caps how long such a request is kept.
+/// - Any other failure (the server rejected it) dead-letters it.
+/// - Requests stay stored until each one settles, so a crash mid-pass loses
+///   nothing; a [ReplaySafety.atMostOnce] request is removed before its send
+///   and dead-lettered on an ambiguous failure instead of being resent.
+/// - An `OfflineMutations` rollback runs when its request is dead-lettered,
+///   before [onOutcome] is called.
+///
+/// Scheduling:
+/// - Every `true` event triggers a pass. Only one pass runs at a time:
+///   overlapping triggers ([syncNow], [runOnce], the stream) share it.
 /// - If a pass re-enqueues transient failures, another pass is scheduled
 ///   after [retryDelay] — so a flaky reconnect still drains the queue —
 ///   until a pass ends with nothing re-enqueued, the device goes offline,
@@ -39,19 +60,82 @@ import 'offline_queue_replayer.dart';
 ///   whole pass is retried after [retryDelay] while [onlineStream] says the
 ///   device is online.
 ///
-/// All failure handling is per-request inside the replayer; this class never
-/// throws from stream events.
+/// All failure handling is per request; this class never throws from stream
+/// events.
 class OfflineSyncManager {
+  /// Throws a [StateError] when [client] has no `offlineQueue`.
   OfflineSyncManager({
-    required this.replayer,
+    required this.client,
+    this.maxAttempts = 3,
+    this.compare,
+    this.haltOnFailure = false,
+    this.neverSentMaxAge,
+    this.onDeadLetter,
+    this.onOutcome,
     this.onlineStream,
     this.retryDelay = const Duration(seconds: 30),
     this.replayOnStart = false,
     this.onReport,
     this.fetchSteps = const [],
-  });
+  }) : _queue = _requireQueue(client) {
+    _replayer = OfflineQueueReplayer(
+      store: _queue.store,
+      client: client,
+      maxAttempts: maxAttempts,
+      compare: compare,
+      haltOnFailure: haltOnFailure,
+      neverSentMaxAge: neverSentMaxAge,
+      onDeadLetter: onDeadLetter,
+      onOutcome: _settle,
+    );
+  }
 
-  final OfflineQueueReplayer replayer;
+  static OfflineQueueInterceptor _requireQueue(ApiClient client) =>
+      client.offlineQueue ??
+      (throw StateError(
+        'OfflineSyncManager needs a client configured with an offlineQueue '
+        '(ApiClientConfig.offlineQueue).',
+      ));
+
+  /// Client the queued requests are replayed through. Its `offlineQueue`
+  /// holds the store.
+  final ApiClient client;
+
+  final OfflineQueueInterceptor _queue;
+  late final OfflineQueueReplayer _replayer;
+
+  /// Maximum total replay attempts before a request is dead-lettered.
+  final int maxAttempts;
+
+  /// Optional replay-order override. When `null`, the store's own read order
+  /// is used (priority-desc, then oldest first — see `compareQueuedRequests`).
+  final Comparator<QueuedRequest>? compare;
+
+  /// When `true`, a pass stops at the first request that is put back for a
+  /// later pass, so nothing ordered after it is sent ahead of it — use it when
+  /// later writes depend on earlier ones (create the order, then its items).
+  /// The requests after it stay queued untouched and are not counted in the
+  /// report. A dead-lettered request does not stop the pass.
+  final bool haltOnFailure;
+
+  /// How long (since [QueuedRequest.createdAt]) a request that keeps failing
+  /// without being sent (`NetworkError.sent == false`) stays queued before it
+  /// is dead-lettered. Such failures do not consume [maxAttempts]. `null` (the
+  /// default) keeps it until a request gets through; [Duration.zero]
+  /// dead-letters it on its first never-sent failure.
+  final Duration? neverSentMaxAge;
+
+  /// Called when a request is dropped without success, with the request and
+  /// the error from its final attempt (`null` when the failure produced no
+  /// [ApiException], e.g. re-persisting the request threw). Exceptions it
+  /// throws are swallowed so a listener bug cannot abort the rest of the pass.
+  final void Function(QueuedRequest request, ApiException? error)? onDeadLetter;
+
+  /// Called after each request's outcome in a pass, and awaited before the
+  /// next request. An `OfflineMutations` rollback for the request has already
+  /// run. A throw aborts the remaining requests in the pass.
+  final FutureOr<void> Function(QueuedRequest request, ReplayOutcome outcome)?
+  onOutcome;
 
   /// Emits `true` when connectivity returns, `false` when it drops. Optional:
   /// without it, only [syncNow] and [replayOnStart] trigger passes.
@@ -85,6 +169,23 @@ class OfflineSyncManager {
 
   /// Whether [start] has been called and [dispose] has not.
   bool get isRunning => _started && !_disposed;
+
+  /// Number of queued requests the next pass would try. Unlike the store's
+  /// `length`, a record the store cannot read back is not counted, since no
+  /// pass can send it.
+  Future<int> get pendingCount async => (await _queue.store.peekAll()).length;
+
+  // Settles an `OfflineMutations` rollback, then tells the caller.
+  Future<void> _settle(QueuedRequest request, ReplayOutcome outcome) async {
+    final rollbacks = pendingRollbacks[_queue];
+    if (rollbacks != null && outcome != ReplayOutcome.reEnqueued) {
+      final rollback = rollbacks.remove(request.id);
+      if (outcome == ReplayOutcome.deadLettered && rollback != null) {
+        await rollback();
+      }
+    }
+    await onOutcome?.call(request, outcome);
+  }
 
   /// Begins listening to [onlineStream]. Safe to call once; subsequent calls
   /// are no-ops. Returns synchronously; passes run in the background.
@@ -132,7 +233,7 @@ class OfflineSyncManager {
   }
 
   Future<(OfflineReplayReport, bool)> _pass() async {
-    final report = await replayer.replay();
+    final report = await _replayer.replay();
     if (_disposed) return (report, false);
     _notify(report);
     final fetched = await _fetch();
@@ -156,7 +257,7 @@ class OfflineSyncManager {
     try {
       // Count what a pass can actually send: a store's raw length may include
       // an unreadable record that would otherwise block fetching forever.
-      if (await replayer.pendingCount > 0) return false;
+      if (await pendingCount > 0) return false;
       for (final step in fetchSteps) {
         if (_disposed) return false;
         if (!await step()) return false;

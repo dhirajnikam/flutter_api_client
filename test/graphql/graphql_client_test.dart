@@ -43,11 +43,11 @@ ApiSpec _gqlSpec() {
 }
 
 ApiClient _buildClient(ApiSpec spec) => ApiClient(
-      ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: SpecMockAdapter(spec),
-      ),
-    );
+  ApiClientConfig.test(
+    baseUrl: 'https://api.example.com',
+    adapter: SpecMockAdapter(spec),
+  ),
+);
 
 /// Adapter that returns a canned response for every request — used to poke
 /// transport failures (non-JSON bodies) through the GraphQL client.
@@ -60,10 +60,10 @@ class _FixedAdapter implements HttpAdapter {
 
   @override
   Future<AdapterResponse> send(AdapterRequest req) async => AdapterResponse(
-        statusCode: statusCode,
-        headers: {'content-type': contentType},
-        bodyBytes: Uint8List.fromList(utf8.encode(body)),
-      );
+    statusCode: statusCode,
+    headers: {'content-type': contentType},
+    bodyBytes: Uint8List.fromList(utf8.encode(body)),
+  );
 
   @override
   void close() {}
@@ -90,7 +90,7 @@ void main() {
       );
       expect(res.isSuccess, isTrue);
       expect(res.data, {
-        'me': {'id': 1, 'name': 'Alice'}
+        'me': {'id': 1, 'name': 'Alice'},
       });
       expect(res.errors, isEmpty);
     });
@@ -163,14 +163,15 @@ void main() {
     test('non-object error body does not throw, returns no envelope', () async {
       final mock = MockAdapter()
         ..onRequest(
-            'POST',
-            RegExp(r'/graphql$'),
-            (_) async => AdapterResponse(
-                  statusCode: 500,
-                  headers: const {'content-type': 'application/json'},
-                  // A JSON array, not a GraphQL envelope object.
-                  bodyBytes: Uint8List.fromList(utf8.encode('[1,2,3]')),
-                ));
+          'POST',
+          RegExp(r'/graphql$'),
+          (_) async => AdapterResponse(
+            statusCode: 500,
+            headers: const {'content-type': 'application/json'},
+            // A JSON array, not a GraphQL envelope object.
+            bodyBytes: Uint8List.fromList(utf8.encode('[1,2,3]')),
+          ),
+        );
       final client = ApiClient(
         ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
       );
@@ -180,28 +181,37 @@ void main() {
       expect(res.statusCode, 500);
     });
 
-    test('missing decoder with mismatched data type yields ParseError',
-        () async {
-      final mock = MockAdapter()
-        ..onRequest(
+    test(
+      'missing decoder with mismatched data type yields ParseError',
+      () async {
+        final mock = MockAdapter()
+          ..onRequest(
             'POST',
             RegExp(r'/graphql$'),
             (_) async => AdapterResponse(
-                  statusCode: 200,
-                  headers: const {'content-type': 'application/json'},
-                  bodyBytes: Uint8List.fromList(
-                    utf8.encode('{"data":{"me":{"id":1}}}'),
-                  ),
-                ));
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
-      );
-      final gql = GraphQLClient(client);
-      // Request a String while data is a Map, no decoder.
-      final res = await gql.query<String>('query { me }', includeToken: false);
-      expect(res.isSuccess, false);
-      expect(res.networkError, isA<ParseError>());
-    });
+              statusCode: 200,
+              headers: const {'content-type': 'application/json'},
+              bodyBytes: Uint8List.fromList(
+                utf8.encode('{"data":{"me":{"id":1}}}'),
+              ),
+            ),
+          );
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+          ),
+        );
+        final gql = GraphQLClient(client);
+        // Request a String while data is a Map, no decoder.
+        final res = await gql.query<String>(
+          'query { me }',
+          includeToken: false,
+        );
+        expect(res.isSuccess, false);
+        expect(res.networkError, isA<ParseError>());
+      },
+    );
   });
 
   group('GraphQLClient transport errors', () {
@@ -216,10 +226,9 @@ void main() {
           ),
         ),
       );
-      final res = await GraphQLClient(client).query<dynamic>(
-        'query Me { me { id } }',
-        includeToken: false,
-      );
+      final res = await GraphQLClient(
+        client,
+      ).query<dynamic>('query Me { me { id } }', includeToken: false);
       expect(res.isSuccess, false);
       expect(res.networkError, isNotNull);
     });
@@ -231,10 +240,9 @@ void main() {
           adapter: _FixedAdapter(502, 'text/html', 'Bad Gateway'),
         ),
       );
-      final res = await GraphQLClient(client).query<dynamic>(
-        'query Me { me { id } }',
-        includeToken: false,
-      );
+      final res = await GraphQLClient(
+        client,
+      ).query<dynamic>('query Me { me { id } }', includeToken: false);
       expect(res.isSuccess, false);
       expect(res.networkError, isNotNull);
     });
@@ -242,13 +250,15 @@ void main() {
 
   test('a transport failure keeps its type', () async {
     final mock = MockAdapter()
-      ..onRequest('POST', RegExp(r'/graphql$'),
-          (_) async => throw const TimeoutError('slow'));
+      ..onRequest(
+        'POST',
+        RegExp(r'/graphql$'),
+        (_) async => throw const TimeoutError('slow'),
+      );
     final gql = GraphQLClient(
-      ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-      )),
+      ApiClient(
+        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+      ),
     );
 
     final res = await gql.query<dynamic>('query { me { id } }');

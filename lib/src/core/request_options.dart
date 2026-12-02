@@ -1,5 +1,6 @@
+import 'cache_policy.dart';
 import 'cancel_token.dart';
-import 'policies.dart';
+import 'retry_policy.dart';
 import 'response_type.dart';
 
 /// Callback used for upload / download progress.
@@ -25,7 +26,6 @@ class RequestOptions {
     this.cachePolicy,
     this.maxRequestBodyBytes,
     this.maxResponseBodyBytes,
-    this.tag,
   });
 
   /// Override or extra headers for this request.
@@ -57,23 +57,17 @@ class RequestOptions {
   /// Called as response body bytes are received.
   final ProgressCallback? onReceiveProgress;
 
-  /// Override retry policy for this request. Pass a `RetryPolicy`.
-  final RetryPolicyInterface? retryPolicy;
+  /// Override retry policy for this request.
+  final RetryPolicy? retryPolicy;
 
-  /// Override cache policy for this request. Pass a `CachePolicy`.
-  final CachePolicyInterface? cachePolicy;
+  /// Override cache policy for this request.
+  final CachePolicy? cachePolicy;
 
   /// Override the maximum encoded request body size in bytes.
   final int? maxRequestBodyBytes;
 
   /// Override the maximum buffered response body size in bytes.
   final int? maxResponseBodyBytes;
-
-  /// Arbitrary tag for interceptors to inspect.
-  @Deprecated(
-    'Nothing reads it. To be removed in 2.0.0.',
-  )
-  final Object? tag;
 
   RequestOptions copyWith({
     Map<String, String>? headers,
@@ -86,27 +80,24 @@ class RequestOptions {
     CancelToken? cancelToken,
     ProgressCallback? onSendProgress,
     ProgressCallback? onReceiveProgress,
-    RetryPolicyInterface? retryPolicy,
-    CachePolicyInterface? cachePolicy,
+    RetryPolicy? retryPolicy,
+    CachePolicy? cachePolicy,
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
-    Object? tag,
-  }) =>
-      RequestOptions(
-        headers: headers ?? this.headers,
-        queryParameters: queryParameters ?? this.queryParameters,
-        timeout: timeout ?? this.timeout,
-        baseUrlOverride: baseUrlOverride ?? this.baseUrlOverride,
-        includeToken: includeToken ?? this.includeToken,
-        extraHeaders: extraHeaders ?? this.extraHeaders,
-        responseType: responseType ?? this.responseType,
-        cancelToken: cancelToken ?? this.cancelToken,
-        onSendProgress: onSendProgress ?? this.onSendProgress,
-        onReceiveProgress: onReceiveProgress ?? this.onReceiveProgress,
-        retryPolicy: retryPolicy ?? this.retryPolicy,
-        cachePolicy: cachePolicy ?? this.cachePolicy,
-        maxRequestBodyBytes: maxRequestBodyBytes ?? this.maxRequestBodyBytes,
-        maxResponseBodyBytes: maxResponseBodyBytes ?? this.maxResponseBodyBytes,
-        tag: tag ?? this.tag,
-      );
+  }) => RequestOptions(
+    headers: headers ?? this.headers,
+    queryParameters: queryParameters ?? this.queryParameters,
+    timeout: timeout ?? this.timeout,
+    baseUrlOverride: baseUrlOverride ?? this.baseUrlOverride,
+    includeToken: includeToken ?? this.includeToken,
+    extraHeaders: extraHeaders ?? this.extraHeaders,
+    responseType: responseType ?? this.responseType,
+    cancelToken: cancelToken ?? this.cancelToken,
+    onSendProgress: onSendProgress ?? this.onSendProgress,
+    onReceiveProgress: onReceiveProgress ?? this.onReceiveProgress,
+    retryPolicy: retryPolicy ?? this.retryPolicy,
+    cachePolicy: cachePolicy ?? this.cachePolicy,
+    maxRequestBodyBytes: maxRequestBodyBytes ?? this.maxRequestBodyBytes,
+    maxResponseBodyBytes: maxResponseBodyBytes ?? this.maxResponseBodyBytes,
+  );
 }
