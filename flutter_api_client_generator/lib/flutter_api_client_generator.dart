@@ -1,6 +1,6 @@
 /// build_runner builders for `flutter_api_client`'s `@ApiSpecEntry`.
 ///
-/// Enable them in the app's `build.yaml`; they do not auto-apply.
+/// Both apply automatically to packages that depend on this one.
 library;
 
 import 'package:build/build.dart';

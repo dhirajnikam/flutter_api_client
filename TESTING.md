@@ -63,8 +63,8 @@ expect(res3.statusCode, 422);
 
 ## Generated test scaffold (.test.g.dart)
 
-With the `flutter_api_client_generator` dev dependency and its
-`api_spec_test_builder` enabled, `dart run build_runner build` gives you `lib/my_api.test.g.dart` — a minimal smoke test that confirms your spec loads and all endpoints are registered.
+With the `flutter_api_client_generator` dev dependency,
+`dart run build_runner build` gives you `lib/my_api.test.g.dart` — a minimal smoke test that confirms your spec loads and all endpoints are registered.
 
 ```bash
 flutter test lib/my_api.test.g.dart

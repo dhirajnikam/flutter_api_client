@@ -54,7 +54,7 @@ jobs:
           # Delete first: with no build cache, a builder that never loads
           # (wrong build.yaml key) writes nothing and the old files would pass.
           rm lib/*.g.dart
-          dart run build_runner build --delete-conflicting-outputs
+          dart run build_runner build
           git diff --exit-code -- lib
           flutter test
       # lib/fix_data.yaml: apply the fixes to test_fixes/*.dart and compare

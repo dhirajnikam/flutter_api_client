@@ -10,10 +10,10 @@
   `flutter_api_client_generator`, so apps that only use the runtime client no
   longer depend on `build`, `source_gen` (and through it `analyzer`), `glob`
   or `build_config`. Code generation users add the
-  `flutter_api_client_generator` dev dependency and rename the builder keys in
-  `build.yaml` from `flutter_api_client|…` to `flutter_api_client_generator|…`.
-  With the old keys build_runner only warns and writes nothing. The generated
-  files are unchanged. `@ApiSpecEntry` and `dart run flutter_api_client:gen`
+  `flutter_api_client_generator` dev dependency; its builders apply
+  automatically, so the `flutter_api_client|…` entries in `build.yaml` can be
+  deleted (left in, build_runner only warns). Without the new dependency
+  build_runner writes nothing. The generated files are unchanged. `@ApiSpecEntry` and `dart run flutter_api_client:gen`
   stay in this package.
 
 ## 2.0.0-dev.1

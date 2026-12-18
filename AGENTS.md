@@ -12,7 +12,7 @@ dart run lakos -o /dev/null lib      # non-zero exit on an import cycle
   && dart format --output=none --set-exit-if-changed lib test \
   && flutter analyze && flutter test)
 (cd example && flutter pub get && rm lib/*.g.dart \
-  && dart run build_runner build --delete-conflicting-outputs \
+  && dart run build_runner build \
   && git diff --exit-code -- lib && flutter test)
 (cd test_fixes && flutter pub get && dart fix --compare-to-golden)
 ```
@@ -62,7 +62,8 @@ spec → http only        gen → nothing        websocket → nothing
   `flutter_api_client`: it matches `ApiSpecEntry` by name, and its
   `generatedSpecGetter` must equal the one in `lib/src/gen/package_import.dart`.
   Publish it with `tool/publish_generator.sh`, not from its folder (the root
-  `.pubignore` hides it there).
+  `.pubignore` hides it there). Its builders auto-apply to dependents; the
+  example has no `build.yaml` on purpose, so CI proves that path.
 
 ## Agent skills
 

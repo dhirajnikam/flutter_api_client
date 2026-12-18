@@ -18,7 +18,8 @@ If you use `@ApiSpecEntry` with build_runner, also see
 
 ## 1. Run `dart fix`
 
-Bump the dependency, run `flutter pub get`, then:
+Bump the dependency to `flutter_api_client: ^2.0.0-dev.2` (`^2.0.0` once
+2.0.0 is out), run `flutter pub get`, then:
 
 ```sh
 dart fix --dry-run   # see what it will change
@@ -215,30 +216,23 @@ in their own package, so `flutter_api_client` no longer depends on `build`,
 `dart run flutter_api_client:gen` stay in `flutter_api_client`, and the
 generated files are the same.
 
-If your `build.yaml` enables `flutter_api_client|api_spec_builder`, build_runner
-only warns `Ignoring options for unknown builder` and writes nothing, so the
-`part '….g.dart'` file goes missing and the app stops compiling. Make both
-changes:
+Add the generator as a dev dependency. Its builders apply automatically:
 
 ```yaml
 # pubspec.yaml
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0 # ^2.0.0-dev.2 until 2.0.0 is out
+  flutter_api_client_generator: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
 ```
 
-```yaml
-# build.yaml: flutter_api_client| becomes flutter_api_client_generator|
-targets:
-  $default:
-    builders:
-      flutter_api_client_generator|api_spec_builder:
-        enabled: true
-      flutter_api_client_generator|api_spec_test_builder:
-        enabled: true
-```
+Without it, build_runner writes nothing, the `part '….g.dart'` file goes
+missing and the app stops compiling.
 
-A `source_gen` dev dependency you added only for these builders can go.
+Then delete the `flutter_api_client|api_spec_builder` and
+`flutter_api_client|api_spec_test_builder` entries from your `build.yaml` (the
+whole file, if that was all it held). Left in, they only make build_runner warn
+`Ignoring options for unknown builder`. A `source_gen` dev dependency you added
+only for these builders can go.
 
 ### Offline: `OfflineMutations`, `OfflineSyncManager`, `ApiClient.offlineQueue`
 

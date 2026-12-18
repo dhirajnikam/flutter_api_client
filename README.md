@@ -51,32 +51,24 @@ a Markdown API reference, and a backend implementation guide.
 
 ```yaml
 dependencies:
-  flutter_api_client: ^2.0.0
-
-dev_dependencies:
-  build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0
+  flutter_api_client: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
 ```
 
-The builders live in the separate
-[`flutter_api_client_generator`](flutter_api_client_generator/) package, so an
-app that only uses the runtime client gets no `build`, `source_gen` or
-`analyzer` in its dependencies. If you use the code generator, add it as a dev
-dependency and opt its builders into your project's `build.yaml` (they do not
-auto-apply):
-
-```yaml
-# build.yaml
-targets:
-  $default:
-    builders:
-      flutter_api_client_generator|api_spec_builder:
-        enabled: true
-      flutter_api_client_generator|api_spec_test_builder:
-        enabled: true
-```
+That is all the runtime client needs.
 
 **2. Define your spec and generate files**
+
+Code generation needs two dev dependencies. The builders live in the separate
+[`flutter_api_client_generator`](https://pub.dev/packages/flutter_api_client_generator)
+package, so an app that only uses the runtime client gets no `build`,
+`source_gen` or `analyzer`. They apply automatically to the package that
+depends on them; no `build.yaml` is needed.
+
+```yaml
+dev_dependencies:
+  build_runner: ^2.15.0
+  flutter_api_client_generator: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+```
 
 ```dart
 // lib/my_api.dart
@@ -84,13 +76,19 @@ import 'package:flutter_api_client/flutter_api_client.dart';
 part 'my_api.g.dart';
 
 @ApiSpecEntry()
-final myApi = ApiSpec(
-  title: 'My API',
-  version: '1.0.0',
-  baseUrl: 'https://api.example.com',
-)..group('Users', (g) {
-    g.endpoint('GET /users', responses: [ResponseExample.ok({'users': []})]);
-  });
+final myApi =
+    ApiSpec(
+      title: 'My API',
+      version: '1.0.0',
+      baseUrl: 'https://api.example.com',
+    )..group('Users', (g) {
+      g.endpoint(
+        'GET /users',
+        responses: [
+          ResponseExample.ok({'users': []}),
+        ],
+      );
+    });
 ```
 
 ```bash
@@ -230,7 +228,7 @@ flutter test --concurrency=8
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_api_client: ^2.0.0
+  flutter_api_client: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
 ```
 
 ```bash
