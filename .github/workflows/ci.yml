@@ -52,7 +52,7 @@ jobs:
         run: |
           flutter pub ${{ matrix.deps }}
           # Delete first: with no build cache, a builder that never loads
-          # (wrong build.yaml key) writes nothing and the old files would pass.
+          # writes nothing and the checked-in files would pass.
           rm lib/*.g.dart
           dart run build_runner build
           git diff --exit-code -- lib

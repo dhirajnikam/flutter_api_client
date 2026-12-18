@@ -50,8 +50,8 @@ spec → http only        gen → nothing        websocket → nothing
 
 ## Things that are not obvious
 
-- `pubspec.yaml` must keep working on old and new dependencies: `build` spans two
-  majors (`>=4.0.6 <6.0.0`). After touching dependencies, run the checks under
+- Both pubspecs must keep working on old and new dependencies: `build` spans two
+  majors (`>=4.0.6 <6.0.0`) in `flutter_api_client_generator/pubspec.yaml`. After touching dependencies, run the checks under
   both `flutter pub upgrade` and `flutter pub downgrade`.
 - The Flutter 3.44.5 CI cells are the older-SDK check. Do not use APIs or
   packages that need a newer Flutter (the example keeps `material.dart` for this).

@@ -323,10 +323,12 @@ at the same version. A 1.x patch comes from the `1.x` branch.
 
 1. Merge the release branch to `main` (the generator's `repository:` link and
    the README links point there) and wait for CI to pass on every cell.
-2. In both `CHANGELOG.md` files, replace `unreleased` with the date; check both
-   `pubspec.yaml` versions match. For a stable release, change the
-   `^2.0.0-dev.N # ^2.0.0 once 2.0.0 is out` snippets in `README.md`,
-   `API_SERVICES_GUIDE.md`, `MIGRATION.md` and the generator README to `^2.0.0`.
+2. In the root `CHANGELOG.md`, replace `unreleased` with the date, and check
+   both `pubspec.yaml` versions match (bump both for a new dev release). Change
+   the `^2.0.0-dev.N # ^2.0.0 once 2.0.0 is out` snippets in `README.md`,
+   `API_SERVICES_GUIDE.md`, `MIGRATION.md` and the generator README to the new
+   version (`^2.0.0` for the stable release). Commit, push, and let CI pass
+   again before step 3: a dry-run with uncommitted edits reports a warning.
 3. Publish the generator first, so the main README's install lines resolve the
    moment it appears:
    `sh tool/publish_generator.sh --dry-run`, then `sh tool/publish_generator.sh`.

@@ -13,8 +13,8 @@
   `flutter_api_client_generator` dev dependency; its builders apply
   automatically, so the `flutter_api_client|…` entries in `build.yaml` can be
   deleted (left in, build_runner only warns). Without the new dependency
-  build_runner writes nothing. The generated files are unchanged. `@ApiSpecEntry` and `dart run flutter_api_client:gen`
-  stay in this package.
+  build_runner writes nothing. The generated files are unchanged.
+  `@ApiSpecEntry` and `dart run flutter_api_client:gen` stay in this package.
 
 ## 2.0.0-dev.1
 

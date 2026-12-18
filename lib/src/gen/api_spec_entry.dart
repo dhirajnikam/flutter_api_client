@@ -13,7 +13,9 @@
 ///   title: 'My API',
 ///   version: '1.0.0',
 ///   baseUrl: 'https://api.example.com',
-/// );
+/// )..group('Users', (g) {
+///   g.endpoint('GET /users', responses: [ResponseExample.ok({'users': []})]);
+/// });
 /// ```
 class ApiSpecEntry {
   const ApiSpecEntry();

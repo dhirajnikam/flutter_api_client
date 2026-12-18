@@ -228,11 +228,27 @@ dev_dependencies:
 Without it, build_runner writes nothing, the `part '….g.dart'` file goes
 missing and the app stops compiling.
 
+Bump `flutter_api_client` first (step 1): next to a 1.x client the two sets of
+builders collide and build_runner stops. The generator needs `source_gen` 4, so
+it cannot share an app with `hive_generator` 2.x.
+
 Then delete the `flutter_api_client|api_spec_builder` and
 `flutter_api_client|api_spec_test_builder` entries from your `build.yaml` (the
 whole file, if that was all it held). Left in, they only make build_runner warn
 `Ignoring options for unknown builder`. A `source_gen` dev dependency you added
 only for these builders can go.
+
+Both builders now apply by default. If you had only `api_spec_builder` on, the
+test scaffold `lib/<file>.test.g.dart` appears too. To skip it, turn its
+builder off in `build.yaml`:
+
+```yaml
+targets:
+  $default:
+    builders:
+      flutter_api_client_generator|api_spec_test_builder:
+        enabled: false
+```
 
 ### Offline: `OfflineMutations`, `OfflineSyncManager`, `ApiClient.offlineQueue`
 
