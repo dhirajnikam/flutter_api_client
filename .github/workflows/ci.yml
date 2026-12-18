@@ -38,6 +38,13 @@ jobs:
       - run: flutter test
       # Fails on an import cycle between files under lib/.
       - run: dart run lakos -o /dev/null lib
+      # The builder package, at the same dependency end.
+      - working-directory: flutter_api_client_generator
+        run: |
+          flutter pub ${{ matrix.deps }}
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test
       # The builder path: regenerate the example and require no diff. The
       # generated files are the same at both dependency ends; only the
       # example's pubspec.lock changes, and it is outside lib/.

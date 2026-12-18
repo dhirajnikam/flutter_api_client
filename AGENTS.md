@@ -8,6 +8,9 @@ dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 dart run lakos -o /dev/null lib      # non-zero exit on an import cycle
+(cd flutter_api_client_generator && flutter pub get \
+  && dart format --output=none --set-exit-if-changed lib test \
+  && flutter analyze && flutter test)
 (cd example && flutter pub get \
   && dart run build_runner build --delete-conflicting-outputs \
   && git diff --exit-code -- lib && flutter test)
@@ -49,6 +52,12 @@ spec → http only        gen → nothing        websocket → nothing
   packages that need a newer Flutter (the example keeps `material.dart` for this).
 - `example/lib/*.g.dart` are generated and checked in; CI fails if they drift.
 - `doc/` is excluded from the published package (`.pubignore`).
+- `flutter_api_client_generator/` is a second package (the build_runner
+  builders), excluded from the root analysis and archive. It must not depend on
+  `flutter_api_client`: it matches `ApiSpecEntry` by name, and its
+  `generatedSpecGetter` must equal the one in `lib/src/gen/package_import.dart`.
+  Publish it with `tool/publish_generator.sh`, not from its folder (the root
+  `.pubignore` hides it there).
 
 ## Agent skills
 

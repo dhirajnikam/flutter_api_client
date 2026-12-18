@@ -10,6 +10,9 @@ and finishes the offline outbox. The full list is in the
 4. [Check your own implementations](#4-implementer-checklists)
 5. [Read the silent changes](#5-silent-changes)
 
+If you use `@ApiSpecEntry` with build_runner, also see
+[The builders moved to `flutter_api_client_generator`](#the-builders-moved-to-flutter_api_client_generator).
+
 2.0 needs Dart 3.12 / Flutter 3.44.5 or later (`sdk: ^3.12.0`,
 `flutter: ">=3.44.5"`).
 
@@ -203,6 +206,39 @@ The options are `defaultHeaders`, `defaultAccept`, `defaultAcceptLanguage`,
 | `RequestOptions(tag: ...)` | Removed; nothing read it. Delete the argument. |
 | `on GraphQLException catch (e)` | `GraphQLClient` never threw it. Read `GraphQLResponse.errors`. |
 | `OfflineAutoReplay(replayer: r)..bind(onlineStream)` | `OfflineSyncManager(client: client, onlineStream: onlineStream)..start()` (below) |
+
+### The builders moved to `flutter_api_client_generator`
+
+The build_runner builders (`api_spec_builder`, `api_spec_test_builder`) are now
+in their own package, so `flutter_api_client` no longer depends on `build`,
+`source_gen`, `glob` or `build_config`. `@ApiSpecEntry` and
+`dart run flutter_api_client:gen` stay in `flutter_api_client`, and the
+generated files are the same.
+
+If your `build.yaml` enables `flutter_api_client|api_spec_builder`, build_runner
+only warns `Ignoring options for unknown builder` and writes nothing, so the
+`part '….g.dart'` file goes missing and the app stops compiling. Make both
+changes:
+
+```yaml
+# pubspec.yaml
+dev_dependencies:
+  build_runner: ^2.15.0
+  flutter_api_client_generator: ^2.0.0
+```
+
+```yaml
+# build.yaml: flutter_api_client| becomes flutter_api_client_generator|
+targets:
+  $default:
+    builders:
+      flutter_api_client_generator|api_spec_builder:
+        enabled: true
+      flutter_api_client_generator|api_spec_test_builder:
+        enabled: true
+```
+
+A `source_gen` dev dependency you added only for these builders can go.
 
 ### Offline: `OfflineMutations`, `OfflineSyncManager`, `ApiClient.offlineQueue`
 

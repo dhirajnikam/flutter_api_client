@@ -1,15 +1,32 @@
+/// build_runner builders for `flutter_api_client`'s `@ApiSpecEntry`.
+///
+/// Enable them in the app's `build.yaml`; they do not auto-apply.
+library;
+
 import 'package:build/build.dart';
 import 'package:source_gen/source_gen.dart';
 
-import 'api_spec_entry.dart';
-import 'package_import.dart';
+/// Name of the getter [apiSpecBuilder] generates. `flutter_api_client`'s
+/// `gen` CLI finds the spec by this name (its `generatedSpecGetter`), so the
+/// two must match.
+const generatedSpecGetter = r'$generatedSpec';
+
+/// Matches `ApiSpecEntry` from `package:flutter_api_client` by name, so this
+/// package needs no dependency on it (and no Flutter in the build script).
+const _apiSpecEntry = TypeChecker.typeNamedLiterally(
+  'ApiSpecEntry',
+  inPackage: 'flutter_api_client',
+);
 
 /// build_runner entry point: emits a `$generatedSpec` getter for the
 /// top-level variable annotated with `@ApiSpecEntry`.
 Builder apiSpecBuilder(BuilderOptions options) =>
     SharedPartBuilder([_ApiSpecGenerator()], 'api_spec_entry');
 
-class _ApiSpecGenerator extends GeneratorForAnnotation<ApiSpecEntry> {
+class _ApiSpecGenerator extends GeneratorForAnnotation<Object> {
+  @override
+  TypeChecker get typeChecker => _apiSpecEntry;
+
   @override
   String generateForAnnotatedElement(
     dynamic element,
@@ -40,11 +57,7 @@ class _ApiSpecTestBuilder implements Builder {
     if (!await buildStep.resolver.isLibrary(buildStep.inputId)) return;
     final library = await buildStep.resolver.libraryFor(buildStep.inputId);
     final reader = LibraryReader(library);
-    const checker = TypeChecker.typeNamed(
-      ApiSpecEntry,
-      inPackage: 'flutter_api_client',
-    );
-    final annotated = reader.annotatedWith(checker).toList();
+    final annotated = reader.annotatedWith(_apiSpecEntry).toList();
     if (annotated.isEmpty) return;
 
     final content = buildApiSpecSmokeTestSource(
@@ -59,6 +72,19 @@ class _ApiSpecTestBuilder implements Builder {
       content,
     );
   }
+}
+
+/// Maps a `lib/`-relative file path (either separator) to its `package:` URI.
+String packageImportFromLibPath(String packageName, String relativeLibPath) {
+  final normalized = relativeLibPath.replaceAll('\\', '/');
+  if (!normalized.startsWith('lib/')) {
+    throw ArgumentError.value(
+      relativeLibPath,
+      'relativeLibPath',
+      'Expected a path under lib/',
+    );
+  }
+  return 'package:$packageName/${normalized.substring(4)}';
 }
 
 /// Source of the smoke test [apiSpecTestBuilder] writes for [specSymbol].

@@ -55,20 +55,24 @@ dependencies:
 
 dev_dependencies:
   build_runner: ^2.15.0
+  flutter_api_client_generator: ^2.0.0
 ```
 
-If you use the code generator, opt the builders into your project's
-`build.yaml` (they no longer auto-apply to every consumer, so apps that only
-use the runtime client don't pay the codegen/analyzer cost):
+The builders live in the separate
+[`flutter_api_client_generator`](flutter_api_client_generator/) package, so an
+app that only uses the runtime client gets no `build`, `source_gen` or
+`analyzer` in its dependencies. If you use the code generator, add it as a dev
+dependency and opt its builders into your project's `build.yaml` (they do not
+auto-apply):
 
 ```yaml
 # build.yaml
 targets:
   $default:
     builders:
-      flutter_api_client|api_spec_builder:
+      flutter_api_client_generator|api_spec_builder:
         enabled: true
-      flutter_api_client|api_spec_test_builder:
+      flutter_api_client_generator|api_spec_test_builder:
         enabled: true
 ```
 
@@ -234,8 +238,10 @@ flutter pub get
 ```
 
 **Runtime dependencies:** see `pubspec.yaml` — [`http`](https://pub.dev/packages/http),
-[`hive`](https://pub.dev/packages/hive) and [`crypto`](https://pub.dev/packages/crypto)
-for the client, plus `build`, `source_gen` and `args` for the spec generator.
+[`hive`](https://pub.dev/packages/hive), [`crypto`](https://pub.dev/packages/crypto)
+and [`web_socket_channel`](https://pub.dev/packages/web_socket_channel) for the
+client, plus `args` for the `gen` CLI. The build_runner builders, with `build`
+and `source_gen`, are in the `flutter_api_client_generator` dev dependency.
 
 **Permissions:** this package does not add Android, iOS, macOS, or web
 permissions of its own. Outbound networking policy (for example Android

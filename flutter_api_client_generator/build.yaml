@@ -1,6 +1,6 @@
 builders:
   api_spec_builder:
-    import: "package:flutter_api_client/src/gen/api_spec_builder.dart"
+    import: "package:flutter_api_client_generator/flutter_api_client_generator.dart"
     builder_factories: ["apiSpecBuilder"]
     build_extensions: {".dart": [".api_spec_entry.g.part"]}
     auto_apply: none
@@ -8,7 +8,7 @@ builders:
     applies_builders: ["source_gen|combining_builder"]
 
   api_spec_test_builder:
-    import: "package:flutter_api_client/src/gen/api_spec_builder.dart"
+    import: "package:flutter_api_client_generator/flutter_api_client_generator.dart"
     builder_factories: ["apiSpecTestBuilder"]
     build_extensions: {".dart": [".test.g.dart"]}
     auto_apply: none

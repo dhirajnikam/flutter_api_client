@@ -1,0 +1,6 @@
+## 2.0.0-dev.2
+
+* First release. The `api_spec_builder` and `api_spec_test_builder` builders
+  move here from `flutter_api_client` 2.0.0-dev.1, unchanged in what they
+  generate. Builder keys are now `flutter_api_client_generator|api_spec_builder`
+  and `flutter_api_client_generator|api_spec_test_builder`.

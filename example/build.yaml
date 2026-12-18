@@ -2,7 +2,7 @@
 targets:
   $default:
     builders:
-      flutter_api_client|api_spec_builder:
+      flutter_api_client_generator|api_spec_builder:
         enabled: true
-      flutter_api_client|api_spec_test_builder:
+      flutter_api_client_generator|api_spec_test_builder:
         enabled: true

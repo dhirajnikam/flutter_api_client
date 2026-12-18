@@ -165,7 +165,8 @@ This is the destination of the map, issue #25 (Map: flutter_api_client 2.0.0). E
 
 ## Release sequencing
 
-- **No pre-release and no 1.x maintenance branch for now.** A `1.x` branch is cut from `v1.12.0` only if a 1.x fix is ever needed.
+- **No 1.x maintenance branch for now.** A `1.x` branch is cut from `v1.12.0` only if a 1.x fix is ever needed.
+- The plan said no pre-release; 2.0.0-dev.1 went out on 2026-12-02 instead, and 2.0.0-dev.2 carries the builder split below.
 - Release 2.0.0 when every cell of the CI matrix is green. The release has a CHANGELOG entry that points to `MIGRATION.md`.
 
 ## Implementation tickets (ready-for-agent)
@@ -187,4 +188,5 @@ Run them in order. They touch overlapping files, so they're sequential, not para
 - **B3:** the rollback is registered by the interceptor when the write is queued, carried in the `mutate` tag, so a concurrent sync pass can't drop the write before its rollback is known. Tagged `mutate` writes also skip the slot's `methods` filter. A store failure gives a `Failure` and runs the rollback.
 - **B6:** `OfflineQueueReplayer` is still a file, but the package exports only `OfflineReplayReport` and `ReplayOutcome` from it.
 - **Migration:** `dart fix` fixes `ResponseType.stream` only when written as the `.stream` shorthand. The `responseHandler:` rename only renames the argument, so custom handlers are ported by hand. A trial on the 1.12 example left 3 errors, all in the offline sync setup, which `MIGRATION.md` covers. Its bundled interceptors in `interceptors:` compile, but they throw at startup.
+- **Builder split (after dev.1):** the build_runner builders moved to a new `flutter_api_client_generator` package, so `build`, `source_gen`, `glob` and `build_config` left the runtime `dependencies` (and `build_runner` the dev ones). It matches `ApiSpecEntry` by name, so it needs no dependency on `flutter_api_client` and no publish order. `@ApiSpecEntry` and the `gen` CLI stay. The generated files are byte-identical; CI checks the new package at both dependency ends.
 - **Open edge case:** with write methods added to `DedupInterceptor.methods`, two identical concurrent `mutate` calls are merged into one. This is documented in the README instead of fixed.

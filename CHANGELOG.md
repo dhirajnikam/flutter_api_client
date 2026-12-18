@@ -1,3 +1,21 @@
+## 2.0.0-dev.2
+
+**Release Date**: unreleased  
+**Type**: Pre-release of the 2.0.0 major. Opt in with `flutter_api_client: ^2.0.0-dev.2`.  
+**Breaking Changes**: Yes, for build_runner users. See [MIGRATION.md](MIGRATION.md#the-builders-moved-to-flutter_api_client_generator).
+
+### Breaking
+
+* The build_runner builders moved to a new package,
+  `flutter_api_client_generator`, so apps that only use the runtime client no
+  longer depend on `build`, `source_gen` (and through it `analyzer`), `glob`
+  or `build_config`. Code generation users add the
+  `flutter_api_client_generator` dev dependency and rename the builder keys in
+  `build.yaml` from `flutter_api_client|…` to `flutter_api_client_generator|…`.
+  With the old keys build_runner only warns and writes nothing. The generated
+  files are unchanged. `@ApiSpecEntry` and `dart run flutter_api_client:gen`
+  stay in this package.
+
 ## 2.0.0-dev.1
 
 **Release Date**: 2026-12-02  

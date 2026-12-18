@@ -12,6 +12,19 @@ dependencies:
 
 dev_dependencies:
   build_runner: ^2.15.0
+  flutter_api_client_generator: ^2.0.0
+```
+
+Enable its builders in `build.yaml` (they do not auto-apply):
+
+```yaml
+targets:
+  $default:
+    builders:
+      flutter_api_client_generator|api_spec_builder:
+        enabled: true
+      flutter_api_client_generator|api_spec_test_builder:
+        enabled: true
 ```
 
 ---

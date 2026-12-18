@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:flutter_api_client/src/gen/api_spec_builder.dart';
 import 'package:flutter_api_client/src/gen/cli_helpers.dart';
 import 'package:flutter_api_client/src/gen/package_import.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,30 +82,6 @@ void main() {
         ),
         'package:flutter_api_client/src/spec/api_spec.dart',
       );
-    });
-  });
-
-  group('buildApiSpecSmokeTestSource', () {
-    test('emits analyzer-safe scaffold content', () {
-      final source = buildApiSpecSmokeTestSource(
-        importPath: 'package:sample_pkg/my_spec.dart',
-        specSymbol: 'mySpec',
-      );
-
-      expect(
-        source,
-        contains('ignore_for_file: depend_on_referenced_packages'),
-      );
-      expect(source, contains("import 'package:sample_pkg/my_spec.dart';"));
-      expect(
-        source,
-        isNot(
-          contains(
-            "import 'package:flutter_api_client/flutter_api_client.dart';",
-          ),
-        ),
-      );
-      expect(source, contains('expect(mySpec.endpoints, isNotEmpty);'));
     });
   });
 }
