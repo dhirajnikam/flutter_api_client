@@ -58,9 +58,9 @@ class CircuitBreakerInterceptor extends Interceptor {
     this.cooldown = const Duration(seconds: 30),
     this.onStateChange,
     DateTime Function()? now,
-  })  : _now = now ?? _monotonicNow(),
-        assert(failureThreshold > 0, 'failureThreshold must be positive'),
-        assert(cooldown > Duration.zero, 'cooldown must be positive');
+  }) : _now = now ?? _monotonicNow(),
+       assert(failureThreshold > 0, 'failureThreshold must be positive'),
+       assert(cooldown > Duration.zero, 'cooldown must be positive');
 
   /// Clock for cooldowns; injectable so tests need not sleep.
   final DateTime Function() _now;
@@ -171,11 +171,13 @@ class CircuitBreakerInterceptor extends Interceptor {
 
   InterceptorResult _rejectFast(InterceptedRequest req) {
     req.extra[sendStateKey] = SendState.neverSent;
-    return RejectResult(NetworkError(
-      'Circuit breaker open for ${_key(req)}: failing fast '
-      '(origin marked down after $failureThreshold consecutive failures).',
-      sent: false,
-    ));
+    return RejectResult(
+      NetworkError(
+        'Circuit breaker open for ${_key(req)}: failing fast '
+        '(origin marked down after $failureThreshold consecutive failures).',
+        sent: false,
+      ),
+    );
   }
 
   void _record(InterceptedRequest req, {required bool failure}) {

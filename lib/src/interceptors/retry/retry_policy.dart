@@ -66,27 +66,27 @@ class RetryPolicy implements RetryPolicyInterface {
     Duration maxDelay = const Duration(seconds: 30),
     Set<int>? retryOnStatus,
     Set<String>? safeMethods,
-  }) =>
-      RetryPolicy(
-        maxAttempts: maxAttempts,
-        baseDelay: baseDelay,
-        maxDelay: maxDelay,
-        retryOnStatus: retryOnStatus ?? _defaultRetryOnStatus,
-        safeMethods: safeMethods ?? _defaultSafeMethods,
-      );
+  }) => RetryPolicy(
+    maxAttempts: maxAttempts,
+    baseDelay: baseDelay,
+    maxDelay: maxDelay,
+    retryOnStatus: retryOnStatus ?? _defaultRetryOnStatus,
+    safeMethods: safeMethods ?? _defaultSafeMethods,
+  );
 
   /// Whether a response with this status should be retried at [attempt].
   bool shouldRetryResponse(
     AdapterResponse res,
     int attempt, {
     String method = 'GET',
-  }) =>
-      _mayRetry(attempt, method) && retryOnStatus.contains(res.statusCode);
+  }) => _mayRetry(attempt, method) && retryOnStatus.contains(res.statusCode);
 
   /// Whether a thrown [ApiException] should be retried at [attempt].
-  bool shouldRetryError(ApiException err, int attempt,
-          {String method = 'GET'}) =>
-      _mayRetry(attempt, method) && retryOnException(err);
+  bool shouldRetryError(
+    ApiException err,
+    int attempt, {
+    String method = 'GET',
+  }) => _mayRetry(attempt, method) && retryOnException(err);
 
   bool _mayRetry(int attempt, String method) =>
       attempt < maxAttempts && safeMethods.contains(method.toUpperCase());

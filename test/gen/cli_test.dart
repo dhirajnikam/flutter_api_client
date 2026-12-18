@@ -94,15 +94,18 @@ void main() {
       );
 
       expect(
-          source, contains('ignore_for_file: depend_on_referenced_packages'));
+        source,
+        contains('ignore_for_file: depend_on_referenced_packages'),
+      );
+      expect(source, contains("import 'package:sample_pkg/my_spec.dart';"));
       expect(
         source,
-        contains("import 'package:sample_pkg/my_spec.dart';"),
+        isNot(
+          contains(
+            "import 'package:flutter_api_client/flutter_api_client.dart';",
+          ),
+        ),
       );
-      expect(
-          source,
-          isNot(contains(
-              "import 'package:flutter_api_client/flutter_api_client.dart';")));
       expect(source, contains('expect(mySpec.endpoints, isNotEmpty);'));
     });
   });

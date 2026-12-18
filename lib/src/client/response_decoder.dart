@@ -68,8 +68,11 @@ class ResponseDecoder {
           stackTrace: st,
         );
       }
-      return Success<T>(value,
-          statusCode: res.statusCode, headers: res.headers);
+      return Success<T>(
+        value,
+        statusCode: res.statusCode,
+        headers: res.headers,
+      );
     } on ApiException catch (e) {
       return Failure<T>(e, statusCode: res.statusCode);
     }
@@ -77,14 +80,14 @@ class ResponseDecoder {
 
   /// An [HttpError] failure for [res], carrying the informational [body].
   Failure<T> failure<T>(AdapterResponse res, {Object? body}) => Failure<T>(
-        HttpError(
-          errorMessage(res) ?? 'HTTP ${res.statusCode}',
-          statusCode: res.statusCode,
-          body: body,
-          headers: res.headers,
-        ),
-        statusCode: res.statusCode,
-      );
+    HttpError(
+      errorMessage(res) ?? 'HTTP ${res.statusCode}',
+      statusCode: res.statusCode,
+      body: body,
+      headers: res.headers,
+    ),
+    statusCode: res.statusCode,
+  );
 
   /// Body of a success response. Throws a [ParseError] when it cannot be
   /// decoded, so a decode failure is never reported as an unknown error.

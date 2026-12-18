@@ -46,17 +46,16 @@ QueuedRequest _req(
   String id, {
   ReplaySafety safety = ReplaySafety.atLeastOnce,
   int attempts = 0,
-}) =>
-    QueuedRequest(
-      id: id,
-      method: 'POST',
-      endpoint: '/items',
-      headers: const {},
-      body: const {'name': 'x'},
-      createdAt: DateTime(2024),
-      attempts: attempts,
-      replaySafety: safety,
-    );
+}) => QueuedRequest(
+  id: id,
+  method: 'POST',
+  endpoint: '/items',
+  headers: const {},
+  body: const {'name': 'x'},
+  createdAt: DateTime(2024),
+  attempts: attempts,
+  replaySafety: safety,
+);
 
 /// Runs [probe] at the exact moment the request hits the transport, then fails
 /// transiently. Lets a test observe queue state inside the crash window.
@@ -80,7 +79,9 @@ void main() {
     test('survives a JSON round trip', () {
       final json = _req('a', safety: ReplaySafety.atMostOnce).toJson();
       expect(
-          QueuedRequest.fromJson(json).replaySafety, ReplaySafety.atMostOnce);
+        QueuedRequest.fromJson(json).replaySafety,
+        ReplaySafety.atMostOnce,
+      );
     });
 
     test('records predating the field parse as atLeastOnce', () {
@@ -94,8 +95,10 @@ void main() {
         'attempts': 0,
         'priority': 0,
       };
-      expect(QueuedRequest.fromJson(legacy).replaySafety,
-          ReplaySafety.atLeastOnce);
+      expect(
+        QueuedRequest.fromJson(legacy).replaySafety,
+        ReplaySafety.atLeastOnce,
+      );
     });
 
     test('withAttempt carries the safety mode through a retry', () {
@@ -106,26 +109,32 @@ void main() {
   });
 
   group('OfflineQueueReplayer honours replaySafety', () {
-    test('atMostOnce request is gone from the store before its send lands',
-        () async {
-      final store = InMemoryOfflineQueueStore();
-      await store.enqueue(_req('create', safety: ReplaySafety.atMostOnce));
+    test(
+      'atMostOnce request is gone from the store before its send lands',
+      () async {
+        final store = InMemoryOfflineQueueStore();
+        await store.enqueue(_req('create', safety: ReplaySafety.atMostOnce));
 
-      // A transport that inspects the queue at the moment of the send: this is
-      // the crash window. For atMostOnce the record must ALREADY be gone.
-      late int lengthDuringSend;
-      final adapter = _InspectingAdapter(() async {
-        lengthDuringSend = await store.length;
-      });
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
-      );
-      await OfflineQueueReplayer(store: store, client: client).replay();
+        // A transport that inspects the queue at the moment of the send: this is
+        // the crash window. For atMostOnce the record must ALREADY be gone.
+        late int lengthDuringSend;
+        final adapter = _InspectingAdapter(() async {
+          lengthDuringSend = await store.length;
+        });
+        final client = ApiClient(
+          ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
+        );
+        await OfflineQueueReplayer(store: store, client: client).replay();
 
-      expect(lengthDuringSend, 0,
-          reason: 'atMostOnce must detach before sending, so an interruption '
-              'here drops the request instead of duplicating it');
-    });
+        expect(
+          lengthDuringSend,
+          0,
+          reason:
+              'atMostOnce must detach before sending, so an interruption '
+              'here drops the request instead of duplicating it',
+        );
+      },
+    );
 
     test('atLeastOnce request is still persisted during its send', () async {
       final store = InMemoryOfflineQueueStore();
@@ -140,9 +149,13 @@ void main() {
       );
       await OfflineQueueReplayer(store: store, client: client).replay();
 
-      expect(lengthDuringSend, 1,
-          reason: 'the default guarantee is unchanged: stay persisted until '
-              'the send settles');
+      expect(
+        lengthDuringSend,
+        1,
+        reason:
+            'the default guarantee is unchanged: stay persisted until '
+            'the send settles',
+      );
     });
 
     test('a crash mid-send leaves NO atMostOnce record to duplicate', () async {
@@ -168,37 +181,49 @@ void main() {
       expect(adapter.calls, 1);
     });
 
-    test('an abandoned atMostOnce write reaches onDeadLetter, not silence',
-        () async {
-      final store = InMemoryOfflineQueueStore();
-      await store.enqueue(_req('create', safety: ReplaySafety.atMostOnce));
-      final client = ApiClient(
-        ApiClientConfig.test(
-            baseUrl: 'https://x.test', adapter: _CrashingAdapter()),
-      );
-      final abandoned = <String>[];
+    test(
+      'an abandoned atMostOnce write reaches onDeadLetter, not silence',
+      () async {
+        final store = InMemoryOfflineQueueStore();
+        await store.enqueue(_req('create', safety: ReplaySafety.atMostOnce));
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://x.test',
+            adapter: _CrashingAdapter(),
+          ),
+        );
+        final abandoned = <String>[];
 
-      await OfflineQueueReplayer(
-        store: store,
-        client: client,
-        onDeadLetter: (req, err) => abandoned.add(req.id),
-      ).replay();
+        await OfflineQueueReplayer(
+          store: store,
+          client: client,
+          onDeadLetter: (req, err) => abandoned.add(req.id),
+        ).replay();
 
-      expect(abandoned, ['create'],
-          reason: 'dropping the write is the point of atMostOnce, but the '
-              'caller must still be told it happened');
-    });
+        expect(
+          abandoned,
+          ['create'],
+          reason:
+              'dropping the write is the point of atMostOnce, but the '
+              'caller must still be told it happened',
+        );
+      },
+    );
 
     test('atLeastOnce still re-enqueues on a transient failure', () async {
       final store = InMemoryOfflineQueueStore();
       await store.enqueue(_req('update'));
       final client = ApiClient(
         ApiClientConfig.test(
-            baseUrl: 'https://x.test', adapter: _CrashingAdapter()),
+          baseUrl: 'https://x.test',
+          adapter: _CrashingAdapter(),
+        ),
       );
 
-      final report =
-          await OfflineQueueReplayer(store: store, client: client).replay();
+      final report = await OfflineQueueReplayer(
+        store: store,
+        client: client,
+      ).replay();
 
       expect(report.reEnqueued, 1);
       expect(await store.length, 1);
@@ -212,34 +237,42 @@ void main() {
         ApiClientConfig.test(baseUrl: 'https://x.test', adapter: adapter),
       );
 
-      final report =
-          await OfflineQueueReplayer(store: store, client: client).replay();
+      final report = await OfflineQueueReplayer(
+        store: store,
+        client: client,
+      ).replay();
 
       expect(report.succeeded, 1);
       expect(adapter.seen, hasLength(1));
       expect(await store.length, 0);
     });
 
-    test('mixed queue: each request gets its own guarantee in one pass',
-        () async {
-      final store = InMemoryOfflineQueueStore();
-      await store.enqueue(_req('create', safety: ReplaySafety.atMostOnce));
-      await store.enqueue(_req('update'));
-      final client = ApiClient(
-        ApiClientConfig.test(
-            baseUrl: 'https://x.test', adapter: _CrashingAdapter()),
-      );
+    test(
+      'mixed queue: each request gets its own guarantee in one pass',
+      () async {
+        final store = InMemoryOfflineQueueStore();
+        await store.enqueue(_req('create', safety: ReplaySafety.atMostOnce));
+        await store.enqueue(_req('update'));
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://x.test',
+            adapter: _CrashingAdapter(),
+          ),
+        );
 
-      final report =
-          await OfflineQueueReplayer(store: store, client: client).replay();
+        final report = await OfflineQueueReplayer(
+          store: store,
+          client: client,
+        ).replay();
 
-      // The create is dead-lettered and dropped; the update survives for a
-      // later pass.
-      expect(report.deadLettered, 1);
-      expect(report.reEnqueued, 1);
-      final left = await store.peekAll();
-      expect(left.map((r) => r.id), ['update']);
-    });
+        // The create is dead-lettered and dropped; the update survives for a
+        // later pass.
+        expect(report.deadLettered, 1);
+        expect(report.reEnqueued, 1);
+        final left = await store.peekAll();
+        expect(left.map((r) => r.id), ['update']);
+      },
+    );
   });
 
   group('OfflineQueueInterceptor.replaySafetyOf', () {
@@ -281,9 +314,7 @@ void main() {
       await client.put<dynamic>('/items/1', const {'name': 'y'});
 
       final queued = await store.peekAll();
-      final byEndpoint = {
-        for (final r in queued) r.endpoint: r.replaySafety,
-      };
+      final byEndpoint = {for (final r in queued) r.endpoint: r.replaySafety};
       expect(byEndpoint['/items'], ReplaySafety.atMostOnce);
       expect(byEndpoint['/items/1'], ReplaySafety.atLeastOnce);
     });

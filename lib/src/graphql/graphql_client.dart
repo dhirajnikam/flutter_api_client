@@ -56,15 +56,14 @@ class GraphQLClient {
     GraphQLDecoder<T>? decoder,
     RequestOptions? options,
     bool includeToken = true,
-  }) =>
-      _execute<T>(
-        document: document,
-        variables: variables,
-        operationName: operationName,
-        decoder: decoder,
-        options: options,
-        includeToken: includeToken,
-      );
+  }) => _execute<T>(
+    document: document,
+    variables: variables,
+    operationName: operationName,
+    decoder: decoder,
+    options: options,
+    includeToken: includeToken,
+  );
 
   /// Executes a GraphQL mutation [document].
   ///
@@ -78,15 +77,14 @@ class GraphQLClient {
     GraphQLDecoder<T>? decoder,
     RequestOptions? options,
     bool includeToken = true,
-  }) =>
-      _execute<T>(
-        document: document,
-        variables: variables,
-        operationName: operationName,
-        decoder: decoder,
-        options: options,
-        includeToken: includeToken,
-      );
+  }) => _execute<T>(
+    document: document,
+    variables: variables,
+    operationName: operationName,
+    decoder: decoder,
+    options: options,
+    includeToken: includeToken,
+  );
 
   Future<GraphQLResponse<T>> _execute<T>({
     required String document,
@@ -99,9 +97,9 @@ class GraphQLClient {
     Future<GraphQLResponse<T>> post({String? document, String? hash}) =>
         _post<T>(
           payload: {
-            if (document != null) 'query': document,
-            if (variables != null) 'variables': variables,
-            if (operationName != null) 'operationName': operationName,
+            'query': ?document,
+            'variables': ?variables,
+            'operationName': ?operationName,
             if (hash != null)
               'extensions': {
                 'persistedQuery': {'version': 1, 'sha256Hash': hash},
@@ -156,14 +154,13 @@ class GraphQLClient {
     GraphQLResponse<T> failed(
       ApiException error, [
       List<GraphQLError> errors = const [],
-    ]) =>
-        GraphQLResponse<T>(
-          statusCode: statusCode,
-          data: null,
-          errors: errors,
-          isSuccess: false,
-          networkError: error,
-        );
+    ]) => GraphQLResponse<T>(
+      statusCode: statusCode,
+      data: null,
+      errors: errors,
+      isSuccess: false,
+      networkError: error,
+    );
 
     if (!raw.isSuccess && statusCode == 0) {
       return failed(raw.error ?? const NetworkError('transport error'));
@@ -171,8 +168,9 @@ class GraphQLClient {
     // For non-2xx HTTP responses, body lives in HttpError.body. Guard the cast:
     // a non-object error body (List/scalar/text) is not a GraphQL envelope, so
     // treat it as "no envelope" rather than throwing a TypeError out of _post.
-    final errorBody =
-        raw.error is HttpError ? (raw.error as HttpError).body : null;
+    final errorBody = raw.error is HttpError
+        ? (raw.error as HttpError).body
+        : null;
     final body =
         raw.data ?? (errorBody is Map<String, dynamic> ? errorBody : null);
     if (body == null) {
@@ -191,9 +189,9 @@ class GraphQLClient {
     final errorsRaw = body['errors'];
     final errors = errorsRaw is List
         ? errorsRaw
-            .whereType<Map>()
-            .map((m) => GraphQLError.fromJson(m.cast<String, Object?>()))
-            .toList()
+              .whereType<Map>()
+              .map((m) => GraphQLError.fromJson(m.cast<String, Object?>()))
+              .toList()
         : <GraphQLError>[];
 
     final dataRaw = body['data'];
@@ -209,7 +207,7 @@ class GraphQLClient {
             decoder != null
                 ? 'GraphQL decoder failed: $e'
                 : 'GraphQL `data` could not be cast to the expected type. '
-                    'Supply a `decoder` for non-primitive types.',
+                      'Supply a `decoder` for non-primitive types.',
             cause: e,
             stackTrace: st,
           ),

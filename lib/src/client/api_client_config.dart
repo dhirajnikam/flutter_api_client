@@ -135,19 +135,18 @@ class ApiClientConfig {
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
     ClientCustomization customization = const ClientCustomization(),
-  }) =>
-      _build(
-        baseUrl: baseUrl,
-        getAccessToken: getAccessToken,
-        refreshToken: refreshToken,
-        extraHeaders: extraHeaders,
-        connectTimeout: connectTimeout,
-        authScheme: authScheme,
-        maxRequestBodyBytes: maxRequestBodyBytes,
-        maxResponseBodyBytes: maxResponseBodyBytes,
-        interceptors: interceptors,
-        customization: customization,
-      );
+  }) => _build(
+    baseUrl: baseUrl,
+    getAccessToken: getAccessToken,
+    refreshToken: refreshToken,
+    extraHeaders: extraHeaders,
+    connectTimeout: connectTimeout,
+    authScheme: authScheme,
+    maxRequestBodyBytes: maxRequestBodyBytes,
+    maxResponseBodyBytes: maxResponseBodyBytes,
+    interceptors: interceptors,
+    customization: customization,
+  );
 
   /// Config whose auth token is read from (and refreshed into) [tokenStorage].
   ///
@@ -164,19 +163,18 @@ class ApiClientConfig {
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
     ClientCustomization customization = const ClientCustomization(),
-  }) =>
-      _build(
-        baseUrl: baseUrl,
-        tokenStorage: tokenStorage,
-        refreshToken: refreshToken,
-        extraHeaders: extraHeaders,
-        connectTimeout: connectTimeout,
-        authScheme: authScheme,
-        maxRequestBodyBytes: maxRequestBodyBytes,
-        maxResponseBodyBytes: maxResponseBodyBytes,
-        interceptors: interceptors,
-        customization: customization,
-      );
+  }) => _build(
+    baseUrl: baseUrl,
+    tokenStorage: tokenStorage,
+    refreshToken: refreshToken,
+    extraHeaders: extraHeaders,
+    connectTimeout: connectTimeout,
+    authScheme: authScheme,
+    maxRequestBodyBytes: maxRequestBodyBytes,
+    maxResponseBodyBytes: maxResponseBodyBytes,
+    interceptors: interceptors,
+    customization: customization,
+  );
 
   /// Config with no auth, wired to an injected [adapter] (e.g. a mock) for
   /// tests.
@@ -190,15 +188,14 @@ class ApiClientConfig {
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
     ClientCustomization customization = const ClientCustomization(),
-  }) =>
-      _build(
-        baseUrl: baseUrl,
-        adapter: adapter,
-        maxRequestBodyBytes: maxRequestBodyBytes,
-        maxResponseBodyBytes: maxResponseBodyBytes,
-        interceptors: interceptors,
-        customization: customization,
-      );
+  }) => _build(
+    baseUrl: baseUrl,
+    adapter: adapter,
+    maxRequestBodyBytes: maxRequestBodyBytes,
+    maxResponseBodyBytes: maxResponseBodyBytes,
+    interceptors: interceptors,
+    customization: customization,
+  );
 
   /// Shared builder that resolves a [ClientCustomization] bundle onto the
   /// primary constructor, keeping the null-means-default semantics in one place
@@ -216,32 +213,31 @@ class ApiClientConfig {
     List<Interceptor> interceptors = const [],
     HttpAdapter? adapter,
     required ClientCustomization customization,
-  }) =>
-      ApiClientConfig(
-        baseUrl: baseUrl,
-        tokenStorage: tokenStorage,
-        getAccessToken: getAccessToken,
-        refreshToken: refreshToken,
-        extraHeaders: extraHeaders,
-        connectTimeout: connectTimeout,
-        authScheme: authScheme,
-        maxRequestBodyBytes: maxRequestBodyBytes,
-        maxResponseBodyBytes: maxResponseBodyBytes,
-        interceptors: interceptors,
-        adapter: adapter,
-        defaultHeaders: customization.defaultHeaders,
-        defaultAccept: customization.defaultAccept ?? _json,
-        defaultAcceptLanguage: customization.defaultAcceptLanguage ?? _language,
-        defaultContentType: customization.defaultContentType ?? _json,
-        authHeaderName: customization.authHeaderName ?? _authHeader,
-        bodySerializer:
-            customization.bodySerializer ?? const JsonRequestBodySerializer(),
-        responseJsonCodec:
-            customization.responseJsonCodec ?? const DefaultResponseJsonCodec(),
-        charset: customization.charset ?? const Utf8Charset(),
-        queryEncoder: customization.queryEncoder ?? const QueryEncoder(),
-        isSuccessStatus: customization.isSuccessStatus,
-      );
+  }) => ApiClientConfig(
+    baseUrl: baseUrl,
+    tokenStorage: tokenStorage,
+    getAccessToken: getAccessToken,
+    refreshToken: refreshToken,
+    extraHeaders: extraHeaders,
+    connectTimeout: connectTimeout,
+    authScheme: authScheme,
+    maxRequestBodyBytes: maxRequestBodyBytes,
+    maxResponseBodyBytes: maxResponseBodyBytes,
+    interceptors: interceptors,
+    adapter: adapter,
+    defaultHeaders: customization.defaultHeaders,
+    defaultAccept: customization.defaultAccept ?? _json,
+    defaultAcceptLanguage: customization.defaultAcceptLanguage ?? _language,
+    defaultContentType: customization.defaultContentType ?? _json,
+    authHeaderName: customization.authHeaderName ?? _authHeader,
+    bodySerializer:
+        customization.bodySerializer ?? const JsonRequestBodySerializer(),
+    responseJsonCodec:
+        customization.responseJsonCodec ?? const DefaultResponseJsonCodec(),
+    charset: customization.charset ?? const Utf8Charset(),
+    queryEncoder: customization.queryEncoder ?? const QueryEncoder(),
+    isSuccessStatus: customization.isSuccessStatus,
+  );
 }
 
 /// Immutable bundle of the client's fine-grained customization knobs.

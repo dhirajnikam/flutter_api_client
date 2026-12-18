@@ -6,8 +6,8 @@ import 'token_storage.dart';
 /// across restarts.
 class MemoryTokenStorage implements TokenStorage {
   MemoryTokenStorage({String? accessToken, String? refreshToken})
-      : _accessToken = accessToken,
-        _refreshToken = refreshToken;
+    : _accessToken = accessToken,
+      _refreshToken = refreshToken;
 
   String? _accessToken;
   String? _refreshToken;

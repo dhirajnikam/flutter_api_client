@@ -6,10 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 Uint8List _b(String s) => Uint8List.fromList(utf8.encode(s));
 
 AdapterResponse _ok() => AdapterResponse(
-      statusCode: 200,
-      headers: const {'content-type': 'application/json'},
-      bodyBytes: _b('{}'),
-    );
+  statusCode: 200,
+  headers: const {'content-type': 'application/json'},
+  bodyBytes: _b('{}'),
+);
 
 void main() {
   group('RetryInterceptor.onError path', () {
@@ -159,8 +159,11 @@ void main() {
         bodyBytes: Uint8List(0),
       );
       final d = policy.delayFor(1, res);
-      expect(d, const Duration(milliseconds: 50),
-          reason: '24h Retry-After must be clamped to maxDelay');
+      expect(
+        d,
+        const Duration(milliseconds: 50),
+        reason: '24h Retry-After must be clamped to maxDelay',
+      );
     });
 
     test('negative / unparseable Retry-After falls back to backoff', () {
@@ -169,19 +172,23 @@ void main() {
         baseDelay: const Duration(milliseconds: 10),
       );
       final neg = policy.delayFor(
-          1,
-          AdapterResponse(
-              statusCode: 503,
-              headers: const {'retry-after': '-5'},
-              bodyBytes: Uint8List(0)));
+        1,
+        AdapterResponse(
+          statusCode: 503,
+          headers: const {'retry-after': '-5'},
+          bodyBytes: Uint8List(0),
+        ),
+      );
       // attempt 1 => 10ms * 2^0 = 10ms (backoff, not the bad header).
       expect(neg, const Duration(milliseconds: 10));
       final garbage = policy.delayFor(
-          1,
-          AdapterResponse(
-              statusCode: 503,
-              headers: const {'retry-after': 'soon'},
-              bodyBytes: Uint8List(0)));
+        1,
+        AdapterResponse(
+          statusCode: 503,
+          headers: const {'retry-after': 'soon'},
+          bodyBytes: Uint8List(0),
+        ),
+      );
       expect(garbage, const Duration(milliseconds: 10));
     });
 
@@ -197,8 +204,11 @@ void main() {
         for (var i = 0; i < 200; i++) {
           final d = policy.delayFor(attempt, null);
           expect(d, greaterThanOrEqualTo(Duration.zero));
-          expect(d, lessThanOrEqualTo(ceiling),
-              reason: 'jitter never exceeds the capped ceiling');
+          expect(
+            d,
+            lessThanOrEqualTo(ceiling),
+            reason: 'jitter never exceeds the capped ceiling',
+          );
         }
       }
     });
@@ -206,51 +216,64 @@ void main() {
     test('unsafe methods are never retried (no double-write)', () {
       final policy = RetryPolicy(maxAttempts: 5);
       final res = AdapterResponse(
-          statusCode: 503, headers: const {}, bodyBytes: Uint8List(0));
-      expect(policy.shouldRetryResponse(res, 1, method: 'POST'), isFalse,
-          reason: 'POST is not idempotent — must not auto-retry');
+        statusCode: 503,
+        headers: const {},
+        bodyBytes: Uint8List(0),
+      );
+      expect(
+        policy.shouldRetryResponse(res, 1, method: 'POST'),
+        isFalse,
+        reason: 'POST is not idempotent — must not auto-retry',
+      );
       expect(policy.shouldRetryResponse(res, 1, method: 'HEAD'), isTrue);
     });
   });
 
   group('RetryPolicy — header casing', () {
-    test('capitalised Retry-After is honoured over exponential backoff',
-        () async {
-      var calls = 0;
-      final mock = MockAdapter();
-      mock.onRequest('GET', RegExp(r'/flaky$'), (_) async {
-        calls++;
-        if (calls == 1) {
-          return AdapterResponse(
-            statusCode: 503,
-            headers: const {'Retry-After': '0'},
-            bodyBytes: Uint8List(0),
-          );
-        }
-        return _ok();
-      });
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [
-          RetryInterceptor(
-            policy: RetryPolicy(
-              baseDelay: const Duration(seconds: 20),
-              useJitter: false,
-            ),
+    test(
+      'capitalised Retry-After is honoured over exponential backoff',
+      () async {
+        var calls = 0;
+        final mock = MockAdapter();
+        mock.onRequest('GET', RegExp(r'/flaky$'), (_) async {
+          calls++;
+          if (calls == 1) {
+            return AdapterResponse(
+              statusCode: 503,
+              headers: const {'Retry-After': '0'},
+              bodyBytes: Uint8List(0),
+            );
+          }
+          return _ok();
+        });
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [
+              RetryInterceptor(
+                policy: RetryPolicy(
+                  baseDelay: const Duration(seconds: 20),
+                  useJitter: false,
+                ),
+              ),
+            ],
           ),
-        ],
-      ));
+        );
 
-      final sw = Stopwatch()..start();
-      final result = await client.get<dynamic>('flaky');
-      sw.stop();
+        final sw = Stopwatch()..start();
+        final result = await client.get<dynamic>('flaky');
+        sw.stop();
 
-      expect(result.isSuccess, true);
-      expect(calls, 2);
-      expect(sw.elapsed, lessThan(const Duration(seconds: 5)),
-          reason: 'Retry-After: 0 must beat the 20s exponential backoff');
-    });
+        expect(result.isSuccess, true);
+        expect(calls, 2);
+        expect(
+          sw.elapsed,
+          lessThan(const Duration(seconds: 5)),
+          reason: 'Retry-After: 0 must beat the 20s exponential backoff',
+        );
+      },
+    );
   });
 
   group('Retry backoff', () {
@@ -282,10 +305,10 @@ void main() {
 
   group('RetryPolicy.delayFor — Retry-After', () {
     AdapterResponse resWithRetryAfter(String value) => AdapterResponse(
-          statusCode: 503,
-          headers: {'retry-after': value},
-          bodyBytes: Uint8List(0),
-        );
+      statusCode: 503,
+      headers: {'retry-after': value},
+      bodyBytes: Uint8List(0),
+    );
 
     test('honours a small delta-seconds value verbatim', () {
       final policy = RetryPolicy(maxDelay: const Duration(seconds: 10));
@@ -343,8 +366,9 @@ void main() {
       expect(hits, 3);
       for (final request in mock.received) {
         expect(
-          request.headers.keys
-              .where((key) => key.toLowerCase().startsWith('x-fac-')),
+          request.headers.keys.where(
+            (key) => key.toLowerCase().startsWith('x-fac-'),
+          ),
           isEmpty,
         );
       }

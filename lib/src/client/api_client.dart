@@ -92,20 +92,21 @@ abstract class ApiClientInterface {
 /// dedup, refresh-queue auth, and spec-driven mocks.
 class ApiClient implements ApiClientInterface {
   ApiClient(ApiClientConfig config)
-      : _config = config,
-        _adapter = config.adapter ?? DefaultHttpAdapter(),
-        // Only the default handler gets the configured charset, codec and
-        // success rule; a caller's own handler is used verbatim.
-        _responseHandler = config.responseHandler ??
-            ResponseHandler(
-              charset: config.charset,
-              jsonCodec: config.responseJsonCodec,
-              isSuccessStatus: config.isSuccessStatus,
-            ),
-        _chain = InterceptorChain([
-          ..._autoAuthInterceptor(config),
-          ...config.interceptors,
-        ]);
+    : _config = config,
+      _adapter = config.adapter ?? DefaultHttpAdapter(),
+      // Only the default handler gets the configured charset, codec and
+      // success rule; a caller's own handler is used verbatim.
+      _responseHandler =
+          config.responseHandler ??
+          ResponseHandler(
+            charset: config.charset,
+            jsonCodec: config.responseJsonCodec,
+            isSuccessStatus: config.isSuccessStatus,
+          ),
+      _chain = InterceptorChain([
+        ..._autoAuthInterceptor(config),
+        ...config.interceptors,
+      ]);
 
   final ApiClientConfig _config;
   final HttpAdapter _adapter;
@@ -121,7 +122,8 @@ class ApiClient implements ApiClientInterface {
 
   static List<Interceptor> _autoAuthInterceptor(ApiClientConfig c) {
     final getAccessToken = c.getAccessToken;
-    final storage = c.tokenStorage ??
+    final storage =
+        c.tokenStorage ??
         (getAccessToken == null ? null : _CallbackTokenStorage(getAccessToken));
     if (storage == null) return const [];
     return [
@@ -147,23 +149,22 @@ class ApiClient implements ApiClientInterface {
     bool isMultipart = false,
     RequestOptions? options,
     T Function(Object json)? decoder,
-  }) =>
-      _guard(() async {
-        final res = await _run(
-          method,
-          endpoint,
-          data: data,
-          includeToken: includeToken,
-          isMultipart: isMultipart,
-          options: options,
-          transport: _transport,
-        );
-        return _decoder.read<T>(
-          res,
-          options?.responseType ?? ResponseType.json,
-          decoder,
-        );
-      });
+  }) => _guard(() async {
+    final res = await _run(
+      method,
+      endpoint,
+      data: data,
+      includeToken: includeToken,
+      isMultipart: isMultipart,
+      options: options,
+      transport: _transport,
+    );
+    return _decoder.read<T>(
+      res,
+      options?.responseType ?? ResponseType.json,
+      decoder,
+    );
+  });
 
   @override
   Future<ApiResult<T>> get<T>(
@@ -171,9 +172,13 @@ class ApiClient implements ApiClientInterface {
     bool includeToken = true,
     RequestOptions? options,
     T Function(Object json)? decoder,
-  }) =>
-      request<T>('GET', endpoint,
-          includeToken: includeToken, options: options, decoder: decoder);
+  }) => request<T>(
+    'GET',
+    endpoint,
+    includeToken: includeToken,
+    options: options,
+    decoder: decoder,
+  );
 
   @override
   Future<ApiResult<T>> post<T>(
@@ -183,13 +188,15 @@ class ApiClient implements ApiClientInterface {
     bool isMultipart = false,
     RequestOptions? options,
     T Function(Object json)? decoder,
-  }) =>
-      request<T>('POST', endpoint,
-          data: data,
-          includeToken: includeToken,
-          isMultipart: isMultipart,
-          options: options,
-          decoder: decoder);
+  }) => request<T>(
+    'POST',
+    endpoint,
+    data: data,
+    includeToken: includeToken,
+    isMultipart: isMultipart,
+    options: options,
+    decoder: decoder,
+  );
 
   @override
   Future<ApiResult<T>> put<T>(
@@ -199,13 +206,15 @@ class ApiClient implements ApiClientInterface {
     bool isMultipart = false,
     RequestOptions? options,
     T Function(Object json)? decoder,
-  }) =>
-      request<T>('PUT', endpoint,
-          data: data,
-          includeToken: includeToken,
-          isMultipart: isMultipart,
-          options: options,
-          decoder: decoder);
+  }) => request<T>(
+    'PUT',
+    endpoint,
+    data: data,
+    includeToken: includeToken,
+    isMultipart: isMultipart,
+    options: options,
+    decoder: decoder,
+  );
 
   @override
   Future<ApiResult<T>> patch<T>(
@@ -215,13 +224,15 @@ class ApiClient implements ApiClientInterface {
     bool isMultipart = false,
     RequestOptions? options,
     T Function(Object json)? decoder,
-  }) =>
-      request<T>('PATCH', endpoint,
-          data: data,
-          includeToken: includeToken,
-          isMultipart: isMultipart,
-          options: options,
-          decoder: decoder);
+  }) => request<T>(
+    'PATCH',
+    endpoint,
+    data: data,
+    includeToken: includeToken,
+    isMultipart: isMultipart,
+    options: options,
+    decoder: decoder,
+  );
 
   @override
   Future<ApiResult<T>> delete<T>(
@@ -229,9 +240,13 @@ class ApiClient implements ApiClientInterface {
     bool includeToken = true,
     RequestOptions? options,
     T Function(Object json)? decoder,
-  }) =>
-      request<T>('DELETE', endpoint,
-          includeToken: includeToken, options: options, decoder: decoder);
+  }) => request<T>(
+    'DELETE',
+    endpoint,
+    includeToken: includeToken,
+    options: options,
+    decoder: decoder,
+  );
 
   @override
   Future<ApiResult<T>> query<T>(
@@ -240,12 +255,14 @@ class ApiClient implements ApiClientInterface {
     bool includeToken = true,
     RequestOptions? options,
     T Function(Object json)? decoder,
-  }) =>
-      request<T>('QUERY', endpoint,
-          data: data,
-          includeToken: includeToken,
-          options: options,
-          decoder: decoder);
+  }) => request<T>(
+    'QUERY',
+    endpoint,
+    data: data,
+    includeToken: includeToken,
+    options: options,
+    decoder: decoder,
+  );
 
   /// Sends a request and returns the response body as a live byte stream
   /// instead of buffering it. Use for large downloads or incremental
@@ -260,35 +277,34 @@ class ApiClient implements ApiClientInterface {
     dynamic data,
     bool includeToken = true,
     RequestOptions? options,
-  }) =>
-      _guard(() async {
-        final res = await _run(
-          method,
-          endpoint,
-          data: data,
-          includeToken: includeToken,
-          options: options,
-          transport: _streamTransport,
-        );
-        if (_config.isSuccessStatus(res.statusCode)) {
-          return Success<HttpStreamResponse>(
-            HttpStreamResponse(
-              statusCode: res.statusCode,
-              headers: res.headers,
-              stream: res.bodyStream ?? Stream<List<int>>.value(res.bodyBytes),
-            ),
-            statusCode: res.statusCode,
-            headers: res.headers,
-          );
-        }
-        // The caller receives a Failure and never consumes the body, so an
-        // unbuffered `bodyStream` would otherwise leave its backing
-        // subscription (and the adapter's owned HTTP client) open forever.
-        // Drain it to drive the adapter's cleanup; body errors are swallowed
-        // because the failure is already represented by the HttpError.
-        await res.bodyStream?.drain<void>().catchError((_) {});
-        return _httpFailure(res);
-      });
+  }) => _guard(() async {
+    final res = await _run(
+      method,
+      endpoint,
+      data: data,
+      includeToken: includeToken,
+      options: options,
+      transport: _streamTransport,
+    );
+    if (_config.isSuccessStatus(res.statusCode)) {
+      return Success<HttpStreamResponse>(
+        HttpStreamResponse(
+          statusCode: res.statusCode,
+          headers: res.headers,
+          stream: res.bodyStream ?? Stream<List<int>>.value(res.bodyBytes),
+        ),
+        statusCode: res.statusCode,
+        headers: res.headers,
+      );
+    }
+    // The caller receives a Failure and never consumes the body, so an
+    // unbuffered `bodyStream` would otherwise leave its backing
+    // subscription (and the adapter's owned HTTP client) open forever.
+    // Drain it to drive the adapter's cleanup; body errors are swallowed
+    // because the failure is already represented by the HttpError.
+    await res.bodyStream?.drain<void>().catchError((_) {});
+    return _httpFailure(res);
+  });
 
   /// Turns anything thrown while sending into a [Failure], so no request
   /// method ever throws.
@@ -376,10 +392,7 @@ class ApiClient implements ApiClientInterface {
     );
   }
 
-  RequestOptions _resolveOptions(
-    RequestOptions? options,
-    bool includeToken,
-  ) {
+  RequestOptions _resolveOptions(RequestOptions? options, bool includeToken) {
     // Fail-safe AND: the token is attached only when BOTH the method argument
     // and the per-request options permit it, so the options default (`true`)
     // can never override an explicit `includeToken: false` and leak the

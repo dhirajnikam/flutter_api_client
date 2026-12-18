@@ -76,13 +76,10 @@ void main() {
           adapter: SpecMockAdapter(_sampleSpec()),
         ),
       );
-      final res = await client.post<Map<String, dynamic>>(
-          'auth/login',
-          const {
-            'email': 'a@b.com',
-            'password': 'secret123',
-          },
-          includeToken: false);
+      final res = await client.post<Map<String, dynamic>>('auth/login', const {
+        'email': 'a@b.com',
+        'password': 'secret123',
+      }, includeToken: false);
       expect(res.isSuccess, true);
       expect(res.data, contains('token'));
     });
@@ -94,18 +91,14 @@ void main() {
           adapter: SpecMockAdapter(_sampleSpec()),
         ),
       );
-      final res = await client.post<dynamic>(
-          'auth/login',
-          const {
-            'email': 'a@b.com',
-            'password': 'x',
-          },
-          includeToken: false);
+      final res = await client.post<dynamic>('auth/login', const {
+        'email': 'a@b.com',
+        'password': 'x',
+      }, includeToken: false);
       expect(res.statusCode, 422);
     });
 
-    test(
-        'validates bodies: declared status + body on success, 422 on a '
+    test('validates bodies: declared status + body on success, 422 on a '
         'missing required field', () async {
       final spec = ApiSpec(
         title: 'T',
@@ -115,14 +108,9 @@ void main() {
       spec.endpoint(
         'POST /widgets',
         request: RequestExample(
-          schema: Schema.object({
-            'name': Schema.string(required: true),
-          }),
+          schema: Schema.object({'name': Schema.string(required: true)}),
         ),
-        response: const ResponseExample(
-          statusCode: 201,
-          body: {'id': 'w1'},
-        ),
+        response: const ResponseExample(statusCode: 201, body: {'id': 'w1'}),
       );
 
       final client = ApiClient(
@@ -132,10 +120,9 @@ void main() {
         ),
       );
 
-      final ok = await client.post<Map<String, dynamic>>(
-        'widgets',
-        {'name': 'gadget'},
-      );
+      final ok = await client.post<Map<String, dynamic>>('widgets', {
+        'name': 'gadget',
+      });
       expect(ok.statusCode, 201);
       expect(ok.data, {'id': 'w1'});
 
@@ -155,106 +142,110 @@ void main() {
           ),
         ),
       );
-      final res = await client.post<dynamic>(
-          'auth/login',
-          const {
-            'email': 'a@b.com',
-            'password': 'secret123',
-          },
-          includeToken: false);
+      final res = await client.post<dynamic>('auth/login', const {
+        'email': 'a@b.com',
+        'password': 'secret123',
+      }, includeToken: false);
       expect(res.statusCode, 401);
     });
 
     test(
-        'statusOverrides can force a status without a matching response example',
-        () async {
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com/api/v1',
-          adapter: SpecMockAdapter(
-            _sampleSpec(),
-            statusOverrides: const {'GET /users/{id}': 401},
+      'statusOverrides can force a status without a matching response example',
+      () async {
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com/api/v1',
+            adapter: SpecMockAdapter(
+              _sampleSpec(),
+              statusOverrides: const {'GET /users/{id}': 401},
+            ),
           ),
-        ),
-      );
-      final res = await client.get<dynamic>('users/1');
-      expect(res.statusCode, 401);
-    });
+        );
+        final res = await client.get<dynamic>('users/1');
+        expect(res.statusCode, 401);
+      },
+    );
   });
 
   group('SpecMockAdapter statusOverrides', () {
-    test('override on an endpoint with no declared responses does not throw',
-        () async {
-      final spec = ApiSpec(
-        title: 'Override',
-        version: '1.0.0',
-        baseUrl: 'https://api.test',
-      );
-      spec.endpoint('DELETE /sessions/current');
-      final adapter = SpecMockAdapter(
-        spec,
-        statusOverrides: const {'DELETE /sessions/current': 401},
-      );
-      final res = await adapter.send(_req('DELETE', '/sessions/current'));
-      expect(res.statusCode, 401);
-    });
+    test(
+      'override on an endpoint with no declared responses does not throw',
+      () async {
+        final spec = ApiSpec(
+          title: 'Override',
+          version: '1.0.0',
+          baseUrl: 'https://api.test',
+        );
+        spec.endpoint('DELETE /sessions/current');
+        final adapter = SpecMockAdapter(
+          spec,
+          statusOverrides: const {'DELETE /sessions/current': 401},
+        );
+        final res = await adapter.send(_req('DELETE', '/sessions/current'));
+        expect(res.statusCode, 401);
+      },
+    );
   });
 
   group('SpecMockAdapter GraphQL statusOverrides', () {
-    test('override takes effect even when the operation declares no errors',
-        () async {
-      final spec = ApiSpec(
-        title: 'GQL',
-        version: '1.0.0',
-        baseUrl: 'https://api.test',
-      );
-      spec.graphql((g) {
-        g.query(
-          'Me',
-          document: 'query Me { me { id } }',
-          responseExample: const {
-            'me': {'id': 1},
-          },
+    test(
+      'override takes effect even when the operation declares no errors',
+      () async {
+        final spec = ApiSpec(
+          title: 'GQL',
+          version: '1.0.0',
+          baseUrl: 'https://api.test',
         );
-      });
-      final adapter = SpecMockAdapter(
-        spec,
-        statusOverrides: const {'GQL Me': 500},
-      );
-      final res = await adapter.send(_req(
-        'POST',
-        '/graphql',
-        body: jsonEncode({'query': 'query Me { me { id } }'}),
-      ));
-      expect(res.statusCode, 500);
-      final body = await _json(res) as Map;
-      final errors = body['errors'] as List;
-      expect(errors, isNotEmpty);
-      expect((errors.first as Map)['message'], contains('Me'));
-    });
+        spec.graphql((g) {
+          g.query(
+            'Me',
+            document: 'query Me { me { id } }',
+            responseExample: const {
+              'me': {'id': 1},
+            },
+          );
+        });
+        final adapter = SpecMockAdapter(
+          spec,
+          statusOverrides: const {'GQL Me': 500},
+        );
+        final res = await adapter.send(
+          _req(
+            'POST',
+            '/graphql',
+            body: jsonEncode({'query': 'query Me { me { id } }'}),
+          ),
+        );
+        expect(res.statusCode, 500);
+        final body = await _json(res) as Map;
+        final errors = body['errors'] as List;
+        expect(errors, isNotEmpty);
+        expect((errors.first as Map)['message'], contains('Me'));
+      },
+    );
   });
 
   group('SpecMockAdapter bodyless request validation', () {
-    test('POST without a body fails validation when schema requires fields',
-        () async {
-      final spec = ApiSpec(
-        title: 'Validate',
-        version: '1.0.0',
-        baseUrl: 'https://api.test',
-      );
-      spec.endpoint(
-        'POST /users',
-        request: RequestExample(
-          schema: Schema.object({
-            'name': Schema.string(required: true),
-          }),
-        ),
-        response: ResponseExample.created(const {'id': 1}),
-      );
-      final adapter = SpecMockAdapter(spec);
-      final res = await adapter.send(_req('POST', '/users'));
-      expect(res.statusCode, 422);
-    });
+    test(
+      'POST without a body fails validation when schema requires fields',
+      () async {
+        final spec = ApiSpec(
+          title: 'Validate',
+          version: '1.0.0',
+          baseUrl: 'https://api.test',
+        );
+        spec.endpoint(
+          'POST /users',
+          request: RequestExample(
+            schema: Schema.object({'name': Schema.string(required: true)}),
+          ),
+          response: ResponseExample.created(const {'id': 1}),
+        );
+        final adapter = SpecMockAdapter(spec);
+        final res = await adapter.send(_req('POST', '/users'));
+        expect(res.statusCode, 422);
+      },
+    );
 
     test('POST without a body still passes when nothing is required', () async {
       final spec = ApiSpec(

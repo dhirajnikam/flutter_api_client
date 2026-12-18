@@ -30,11 +30,7 @@ import 'offline_queue_replayer.dart';
   'To be removed in 2.0.0.',
 )
 class OfflineAutoReplay {
-  OfflineAutoReplay({
-    required this.replayer,
-    this.onReplayed,
-    this.onError,
-  });
+  OfflineAutoReplay({required this.replayer, this.onReplayed, this.onError});
 
   final OfflineQueueReplayer replayer;
 

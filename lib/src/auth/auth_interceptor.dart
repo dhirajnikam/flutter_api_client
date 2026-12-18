@@ -53,8 +53,9 @@ class AuthInterceptor extends Interceptor {
     if (!req.options.includeToken) return ProceedResult(req);
     final token = await storage.getAccessToken();
     if (token != null && token.isNotEmpty) {
-      req.headers[headerName] =
-          authScheme.isEmpty ? token : '$authScheme $token';
+      req.headers[headerName] = authScheme.isEmpty
+          ? token
+          : '$authScheme $token';
       req.extra[_usedTokenKey] = token;
     }
     return ProceedResult(req);

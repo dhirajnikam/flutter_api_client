@@ -39,24 +39,28 @@ class RetryInterceptor extends Interceptor {
     final (:attempt, :mayHaveSent) = _state(req);
     if (policy.shouldRetryError(error, attempt, method: req.method)) {
       await Future.delayed(policy.delayFor(attempt, null));
-      return ProceedResult(_nextAttempt(
-        req,
-        attempt,
-        mayHaveSent: mayHaveSent || !error.neverSent,
-      ));
+      return ProceedResult(
+        _nextAttempt(
+          req,
+          attempt,
+          mayHaveSent: mayHaveSent || !error.neverSent,
+        ),
+      );
     }
     // NetworkError.sent describes only the last attempt. If an earlier one may
     // have reached the server (e.g. a breaker opened between attempts), the
     // call as a whole is ambiguous, so do not let the final error claim
     // otherwise.
     if (error.neverSent && mayHaveSent) {
-      return RejectResult(NetworkError(
-        error.message,
-        // One hop to the transport cause; a breaker rejection has none, so it
-        // becomes the cause itself.
-        cause: error.cause ?? error,
-        stackTrace: error.stackTrace,
-      ));
+      return RejectResult(
+        NetworkError(
+          error.message,
+          // One hop to the transport cause; a breaker rejection has none, so it
+          // becomes the cause itself.
+          cause: error.cause ?? error,
+          stackTrace: error.stackTrace,
+        ),
+      );
     }
     return RejectResult(error);
   }

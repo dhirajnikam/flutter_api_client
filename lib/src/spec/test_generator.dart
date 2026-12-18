@@ -11,11 +11,7 @@ class TestGenerator {
   ///
   /// [specImport] is the import added to the generated test so it can resolve
   /// the spec variable; [specSymbol] is that variable's identifier.
-  TestGenerator(
-    this.spec, {
-    this.specImport,
-    this.specSymbol = 'spec',
-  });
+  TestGenerator(this.spec, {this.specImport, this.specSymbol = 'spec'});
 
   /// The spec the generated tests exercise.
   final ApiSpec spec;
@@ -87,14 +83,13 @@ class TestGenerator {
       String expectation, {
       int? override,
       String? bodyLiteral,
-    }) =>
-        [
-          "    test('$title — $name', () async {",
-          _clientSetup(override == null ? null : "'$title': $override"),
-          _callLine(ep, concretePath, bodyLiteral: bodyLiteral),
-          '      expect($expectation);',
-          '    });',
-        ].join('\n');
+    }) => [
+      "    test('$title — $name', () async {",
+      _clientSetup(override == null ? null : "'$title': $override"),
+      _callLine(ep, concretePath, bodyLiteral: bodyLiteral),
+      '      expect($expectation);',
+      '    });',
+    ].join('\n');
 
     final blocks = [block('happy path', 'res.isSuccess, true')];
 
@@ -108,27 +103,33 @@ class TestGenerator {
     if (schema != null &&
         hasRequiredMember &&
         _bodyMethods.contains(ep.method.toUpperCase())) {
-      blocks.add(block(
-        'schema validation rejects bad body',
-        'res.statusCode, 422',
-        bodyLiteral: '<String, dynamic>{}',
-      ));
+      blocks.add(
+        block(
+          'schema validation rejects bad body',
+          'res.statusCode, 422',
+          bodyLiteral: '<String, dynamic>{}',
+        ),
+      );
     }
 
     if (ep.auth) {
-      blocks.add(block(
-        'auth required returns 401',
-        'res.statusCode, 401',
-        override: 401,
-      ));
+      blocks.add(
+        block(
+          'auth required returns 401',
+          'res.statusCode, 401',
+          override: 401,
+        ),
+      );
     }
 
     for (final r in ep.responses.where((r) => !r.isSuccess)) {
-      blocks.add(block(
-        'returns ${r.statusCode}',
-        'res.statusCode, ${r.statusCode}',
-        override: r.statusCode,
-      ));
+      blocks.add(
+        block(
+          'returns ${r.statusCode}',
+          'res.statusCode, ${r.statusCode}',
+          override: r.statusCode,
+        ),
+      );
     }
 
     return blocks;
@@ -140,9 +141,9 @@ class TestGenerator {
     final adapter = statusOverride == null
         ? 'SpecMockAdapter($specSymbol)'
         : 'SpecMockAdapter(\n'
-            '            $specSymbol,\n'
-            '            statusOverrides: const {$statusOverride},\n'
-            '          )';
+              '            $specSymbol,\n'
+              '            statusOverrides: const {$statusOverride},\n'
+              '          )';
     return '      final client = ApiClient(\n'
         '        ApiClientConfig.test(\n'
         "          baseUrl: '${_escapeDartString(spec.baseUrl)}',\n"
@@ -158,7 +159,8 @@ class TestGenerator {
       return "      final res = await client.$method<dynamic>('$escapedPath');";
     }
     final body = ep.request?.body;
-    final literal = bodyLiteral ??
+    final literal =
+        bodyLiteral ??
         (body != null ? _dartLiteral(body) : '<String, dynamic>{}');
     return "      final res = await client.$method<dynamic>('$escapedPath', $literal);";
   }

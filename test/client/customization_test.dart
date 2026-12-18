@@ -3,19 +3,24 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Default headers & locale', () {
-    test('defaults are unchanged (Accept, Accept-Language: en, Content-Type)',
-        () async {
-      final mock = MockAdapter()
-        ..on('POST', RegExp(r'/x$'), statusCode: 200, body: {'ok': true});
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
-      );
-      await client.post<dynamic>('x', {'a': 1});
-      final h = mock.received.single.headers;
-      expect(h['Accept'], 'application/json');
-      expect(h['Accept-Language'], 'en');
-      expect(h['Content-Type'], 'application/json');
-    });
+    test(
+      'defaults are unchanged (Accept, Accept-Language: en, Content-Type)',
+      () async {
+        final mock = MockAdapter()
+          ..on('POST', RegExp(r'/x$'), statusCode: 200, body: {'ok': true});
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+          ),
+        );
+        await client.post<dynamic>('x', {'a': 1});
+        final h = mock.received.single.headers;
+        expect(h['Accept'], 'application/json');
+        expect(h['Accept-Language'], 'en');
+        expect(h['Content-Type'], 'application/json');
+      },
+    );
 
     test('custom locale + accept + content-type are applied', () async {
       final mock = MockAdapter()
@@ -53,21 +58,29 @@ void main() {
       expect(h.containsKey('Accept-Language'), false);
     });
 
-    test('per-request headers still override defaults (case-insensitive)',
-        () async {
-      final mock = MockAdapter()
-        ..on('GET', RegExp(r'/x$'), statusCode: 200, body: {'ok': true});
-      final client = ApiClient(
-        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
-      );
-      await client.get<dynamic>('x',
-          options: const RequestOptions(headers: {'accept': 'text/csv'}));
-      final h = mock.received.single.headers;
-      final acceptKeys =
-          h.keys.where((k) => k.toLowerCase() == 'accept').toList();
-      expect(acceptKeys.length, 1);
-      expect(h[acceptKeys.single], 'text/csv');
-    });
+    test(
+      'per-request headers still override defaults (case-insensitive)',
+      () async {
+        final mock = MockAdapter()
+          ..on('GET', RegExp(r'/x$'), statusCode: 200, body: {'ok': true});
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+          ),
+        );
+        await client.get<dynamic>(
+          'x',
+          options: const RequestOptions(headers: {'accept': 'text/csv'}),
+        );
+        final h = mock.received.single.headers;
+        final acceptKeys = h.keys
+            .where((k) => k.toLowerCase() == 'accept')
+            .toList();
+        expect(acceptKeys.length, 1);
+        expect(h[acceptKeys.single], 'text/csv');
+      },
+    );
   });
 
   group('Success status predicate', () {
@@ -117,8 +130,12 @@ void main() {
 
     test('a 2xx treated as failure keeps the body message', () async {
       final mock = MockAdapter()
-        ..on('GET', RegExp(r'/x$'),
-            statusCode: 201, body: {'message': 'not yet'});
+        ..on(
+          'GET',
+          RegExp(r'/x$'),
+          statusCode: 201,
+          body: {'message': 'not yet'},
+        );
       final client = ApiClient(
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
@@ -128,34 +145,49 @@ void main() {
       );
       final res = await client.get<dynamic>('x');
       expect(res.error, isA<HttpError>());
-      expect(res.error!.message, 'not yet',
-          reason: 'was the generic "HTTP 201" before the handler got the rule');
+      expect(
+        res.error!.message,
+        'not yet',
+        reason: 'was the generic "HTTP 201" before the handler got the rule',
+      );
     });
 
-    test('the default handler reads error messages with the configured codec',
-        () async {
-      final mock = MockAdapter()
-        ..on('GET', RegExp(r'/x$'), statusCode: 400, body: {
-          'data': {'message': 'bad'},
-        });
-      final client = ApiClient(
-        ApiClientConfig(
-          baseUrl: 'https://api.example.com',
-          adapter: mock,
-          responseJsonCodec: const _EnvelopeCodec(),
-        ),
-      );
-      final res = await client.get<dynamic>('x');
-      expect(res.error!.message, 'bad');
-      expect((res.error! as HttpError).body, {'message': 'bad'});
-    });
+    test(
+      'the default handler reads error messages with the configured codec',
+      () async {
+        final mock = MockAdapter()
+          ..on(
+            'GET',
+            RegExp(r'/x$'),
+            statusCode: 400,
+            body: {
+              'data': {'message': 'bad'},
+            },
+          );
+        final client = ApiClient(
+          ApiClientConfig(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            responseJsonCodec: const _EnvelopeCodec(),
+          ),
+        );
+        final res = await client.get<dynamic>('x');
+        expect(res.error!.message, 'bad');
+        expect((res.error! as HttpError).body, {'message': 'bad'});
+      },
+    );
 
     test('a message on the envelope survives an unwrapping codec', () async {
       final mock = MockAdapter()
-        ..on('GET', RegExp(r'/x$'), statusCode: 400, body: {
-          'message': 'outer',
-          'data': {'field': 'x'},
-        });
+        ..on(
+          'GET',
+          RegExp(r'/x$'),
+          statusCode: 400,
+          body: {
+            'message': 'outer',
+            'data': {'field': 'x'},
+          },
+        );
       final client = ApiClient(
         ApiClientConfig(
           baseUrl: 'https://api.example.com',

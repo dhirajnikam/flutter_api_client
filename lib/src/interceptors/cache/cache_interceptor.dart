@@ -144,10 +144,10 @@ class CacheInterceptor extends Interceptor {
   }
 
   AdapterResponse _toResponse(CacheEntry e) => CacheFabricatedResponse(
-        statusCode: e.statusCode,
-        headers: {...e.headers, cacheHitHeader: cacheHitValue},
-        bodyBytes: e.bodyBytes,
-      );
+    statusCode: e.statusCode,
+    headers: {...e.headers, cacheHitHeader: cacheHitValue},
+    bodyBytes: e.bodyBytes,
+  );
 
   /// Drops every cached entry whose identity key satisfies [test].
   ///

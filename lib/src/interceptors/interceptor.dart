@@ -47,14 +47,14 @@ class InterceptedRequest {
   /// A shallow copy with fresh [headers] and [extra] maps, so a retry can
   /// mutate them without disturbing the in-flight request it was cloned from.
   InterceptedRequest copy() => InterceptedRequest(
-        method: method,
-        endpoint: endpoint,
-        headers: Map.of(headers),
-        options: options,
-        data: data,
-        isMultipart: isMultipart,
-        extra: Map.of(extra),
-      );
+    method: method,
+    endpoint: endpoint,
+    headers: Map.of(headers),
+    options: options,
+    data: data,
+    isMultipart: isMultipart,
+    extra: Map.of(extra),
+  );
 }
 
 /// Result returned from each step of the chain.
@@ -99,14 +99,12 @@ abstract class Interceptor {
   Future<InterceptorResult> onResponse(
     InterceptedRequest req,
     AdapterResponse res,
-  ) async =>
-      ResolveResult(res);
+  ) async => ResolveResult(res);
 
   /// Called when a step fails, bottom → top. May recover with a response,
   /// proceed to retry the chain, or reject with a (possibly different) error.
   Future<InterceptorResult> onError(
     InterceptedRequest req,
     ApiException error,
-  ) async =>
-      RejectResult(error);
+  ) async => RejectResult(error);
 }

@@ -12,9 +12,9 @@ bool isInternalHeader(String name) =>
 
 /// Returns a copy of [headers] with every internal header removed.
 Map<String, String> stripInternalHeaders(Map<String, String> headers) => {
-      for (final entry in headers.entries)
-        if (!isInternalHeader(entry.key)) entry.key: entry.value,
-    };
+  for (final entry in headers.entries)
+    if (!isInternalHeader(entry.key)) entry.key: entry.value,
+};
 
 /// Response header the cache interceptor adds to responses it fabricated
 /// itself: `hit` for a body served from the store, `miss` for the synthetic

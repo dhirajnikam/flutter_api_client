@@ -9,14 +9,13 @@ InterceptedRequest _req({
   String endpoint = '/x',
   Map<String, String>? headers,
   Object? data,
-}) =>
-    InterceptedRequest(
-      method: method,
-      endpoint: endpoint,
-      headers: headers ?? <String, String>{},
-      options: const RequestOptions(),
-      data: data,
-    );
+}) => InterceptedRequest(
+  method: method,
+  endpoint: endpoint,
+  headers: headers ?? <String, String>{},
+  options: const RequestOptions(),
+  data: data,
+);
 
 /// A request that has been through [auth]'s `onRequest`, i.e. went out with
 /// whatever token the storage held at that moment.
@@ -77,10 +76,10 @@ void main() {
       );
 
       AdapterResponse res401() => AdapterResponse(
-            statusCode: 401,
-            headers: const {},
-            bodyBytes: Uint8List(0),
-          );
+        statusCode: 401,
+        headers: const {},
+        bodyBytes: Uint8List(0),
+      );
 
       // Eight requests all went out with the same token and all get 401 at
       // once. The stored token still equals what they used, so every one of
@@ -97,27 +96,36 @@ void main() {
       expect(refreshCalls, 1, reason: 'single-flight: at most one refresh');
     });
 
-    test('a second generation refreshes again (guard resets after completion)',
-        () async {
-      var refreshCalls = 0;
-      final storage = MemoryTokenStorage(accessToken: 'OLD');
-      final auth = AuthInterceptor(
-        storage: storage,
-        refresh: () async {
-          refreshCalls++;
-          // Do NOT rotate the token, so the staleness guard never fires and
-          // the second generation genuinely needs its own refresh.
-          return true;
-        },
-      );
-      AdapterResponse res401() => AdapterResponse(
-          statusCode: 401, headers: const {}, bodyBytes: Uint8List(0));
+    test(
+      'a second generation refreshes again (guard resets after completion)',
+      () async {
+        var refreshCalls = 0;
+        final storage = MemoryTokenStorage(accessToken: 'OLD');
+        final auth = AuthInterceptor(
+          storage: storage,
+          refresh: () async {
+            refreshCalls++;
+            // Do NOT rotate the token, so the staleness guard never fires and
+            // the second generation genuinely needs its own refresh.
+            return true;
+          },
+        );
+        AdapterResponse res401() => AdapterResponse(
+          statusCode: 401,
+          headers: const {},
+          bodyBytes: Uint8List(0),
+        );
 
-      await within(auth.onResponse(await _sentWith(auth), res401()));
-      await within(auth.onResponse(await _sentWith(auth), res401()));
+        await within(auth.onResponse(await _sentWith(auth), res401()));
+        await within(auth.onResponse(await _sentWith(auth), res401()));
 
-      expect(refreshCalls, 2, reason: 'guard must reset after each generation');
-    });
+        expect(
+          refreshCalls,
+          2,
+          reason: 'guard must reset after each generation',
+        );
+      },
+    );
 
     test('a failing refresh does not wedge later refreshes', () async {
       var refreshCalls = 0;
@@ -130,7 +138,10 @@ void main() {
         },
       );
       AdapterResponse res401() => AdapterResponse(
-          statusCode: 401, headers: const {}, bodyBytes: Uint8List(0));
+        statusCode: 401,
+        headers: const {},
+        bodyBytes: Uint8List(0),
+      );
 
       // First generation: refresh throws, so the 401 is surfaced as-is.
       final r1 = await within(auth.onResponse(await _sentWith(auth), res401()));
@@ -267,8 +278,9 @@ void main() {
       }
       for (final request in mock.received) {
         expect(
-          request.headers.keys
-              .where((key) => key.toLowerCase().startsWith('x-fac-')),
+          request.headers.keys.where(
+            (key) => key.toLowerCase().startsWith('x-fac-'),
+          ),
           isEmpty,
         );
       }

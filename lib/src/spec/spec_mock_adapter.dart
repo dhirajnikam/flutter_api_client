@@ -63,8 +63,9 @@ class SpecMockAdapter implements HttpAdapter {
       // A missing body is validated as an empty object: an endpoint whose
       // schema declares required fields must reject a bodyless request rather
       // than skip validation entirely.
-      final body =
-          req.body == null ? const <String, Object?>{} : _decodeBody(req);
+      final body = req.body == null
+          ? const <String, Object?>{}
+          : _decodeBody(req);
       final errors = match.request!.schema!.validate(body);
       if (errors.isNotEmpty) {
         return jsonResponse(422, {
@@ -84,9 +85,7 @@ class SpecMockAdapter implements HttpAdapter {
       return _toResponse(picked, statusCode: overrideStatus);
     }
 
-    return _toResponse(
-      match.firstSuccess ?? responsesOrNoContent(match).first,
-    );
+    return _toResponse(match.firstSuccess ?? responsesOrNoContent(match).first);
   }
 
   Object? _decodeBody(AdapterRequest req) {
@@ -232,7 +231,8 @@ class SpecMockAdapter implements HttpAdapter {
           ? op.errors
           : <GraphQLErrorExample>[
               GraphQLErrorExample(
-                message: 'Mocked error for ${op.name} '
+                message:
+                    'Mocked error for ${op.name} '
                     '(statusOverrides: $overrideStatus)',
                 extensions: const {'code': 'MOCKED_ERROR'},
               ),
@@ -269,8 +269,9 @@ class SpecMockAdapter implements HttpAdapter {
   }
 
   /// Matches the operation name in a GraphQL document.
-  static final RegExp _opNamePattern =
-      RegExp(r'(?:query|mutation|subscription)\s+([A-Za-z_][A-Za-z0-9_]*)');
+  static final RegExp _opNamePattern = RegExp(
+    r'(?:query|mutation|subscription)\s+([A-Za-z_][A-Za-z0-9_]*)',
+  );
 
   String? _extractOpName(String? document) {
     if (document == null) return null;
@@ -281,16 +282,13 @@ class SpecMockAdapter implements HttpAdapter {
     int statusCode, {
     Object? data,
     List<GraphQLErrorExample> errors = const [],
-  }) =>
-      jsonResponse(statusCode, {
-        'data': data,
-        if (errors.isNotEmpty) 'errors': errors.map((e) => e.toJson()).toList(),
-      });
+  }) => jsonResponse(statusCode, {
+    'data': data,
+    if (errors.isNotEmpty) 'errors': errors.map((e) => e.toJson()).toList(),
+  });
 
-  AdapterResponse _gqlError(int statusCode, String message) => _gqlResponse(
-        statusCode,
-        errors: [GraphQLErrorExample(message: message)],
-      );
+  AdapterResponse _gqlError(int statusCode, String message) =>
+      _gqlResponse(statusCode, errors: [GraphQLErrorExample(message: message)]);
 
   @override
   void close() {}

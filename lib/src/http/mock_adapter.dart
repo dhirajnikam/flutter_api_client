@@ -31,7 +31,7 @@ class MockRoute {
 /// HTTP adapter that returns canned responses, perfect for tests.
 class MockAdapter implements HttpAdapter {
   MockAdapter({List<MockRoute>? routes, this.latency})
-      : routes = routes ?? <MockRoute>[];
+    : routes = routes ?? <MockRoute>[];
 
   /// Registered routes, tried in order on each request.
   final List<MockRoute> routes;

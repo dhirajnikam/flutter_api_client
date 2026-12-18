@@ -13,7 +13,7 @@ topics:
   - openapi
 
 environment:
-  sdk: ^3.0.0
+  sdk: ^3.9.0
 
 executables:
   gen: gen

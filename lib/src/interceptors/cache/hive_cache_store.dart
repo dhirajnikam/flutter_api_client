@@ -72,13 +72,13 @@ class HiveCacheStore implements EnumerableCacheStore {
   String _boxKey(String key) => sha256.convert(utf8.encode(key)).toString();
 
   Map<String, Object?> _toJson(CacheEntry e) => {
-        'key': e.key,
-        'statusCode': e.statusCode,
-        'headers': e.headers,
-        'body': base64Encode(e.bodyBytes),
-        'savedAt': e.savedAt.toIso8601String(),
-        if (e.etag != null) 'etag': e.etag,
-      };
+    'key': e.key,
+    'statusCode': e.statusCode,
+    'headers': e.headers,
+    'body': base64Encode(e.bodyBytes),
+    'savedAt': e.savedAt.toIso8601String(),
+    if (e.etag != null) 'etag': e.etag,
+  };
 
   CacheEntry? _decode(String raw) {
     try {

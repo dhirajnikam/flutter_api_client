@@ -67,17 +67,16 @@ class Schema {
     List<String>? enumValues,
     String? example,
     String? description,
-  }) =>
-      Schema(
-        type: 'string',
-        format: format,
-        required: required,
-        minLength: minLength,
-        maxLength: maxLength,
-        enumValues: enumValues,
-        example: example,
-        description: description,
-      );
+  }) => Schema(
+    type: 'string',
+    format: format,
+    required: required,
+    minLength: minLength,
+    maxLength: maxLength,
+    enumValues: enumValues,
+    example: example,
+    description: description,
+  );
 
   /// An `integer` schema with optional numeric bounds.
   static Schema integer({
@@ -86,15 +85,14 @@ class Schema {
     int? maximum,
     int? example,
     String? description,
-  }) =>
-      Schema(
-        type: 'integer',
-        required: required,
-        minimum: minimum,
-        maximum: maximum,
-        example: example,
-        description: description,
-      );
+  }) => Schema(
+    type: 'integer',
+    required: required,
+    minimum: minimum,
+    maximum: maximum,
+    example: example,
+    description: description,
+  );
 
   /// A `number` schema with optional numeric bounds.
   static Schema number({
@@ -103,28 +101,26 @@ class Schema {
     num? maximum,
     num? example,
     String? description,
-  }) =>
-      Schema(
-        type: 'number',
-        required: required,
-        minimum: minimum,
-        maximum: maximum,
-        example: example,
-        description: description,
-      );
+  }) => Schema(
+    type: 'number',
+    required: required,
+    minimum: minimum,
+    maximum: maximum,
+    example: example,
+    description: description,
+  );
 
   /// A `boolean` schema.
   static Schema boolean({
     bool required = false,
     bool? example,
     String? description,
-  }) =>
-      Schema(
-        type: 'boolean',
-        required: required,
-        example: example,
-        description: description,
-      );
+  }) => Schema(
+    type: 'boolean',
+    required: required,
+    example: example,
+    description: description,
+  );
 
   /// An `object` schema with the given [properties]. A property's own
   /// `required` flag drives the emitted `required` list.
@@ -132,26 +128,24 @@ class Schema {
     Map<String, Schema> properties, {
     bool required = false,
     String? description,
-  }) =>
-      Schema(
-        type: 'object',
-        required: required,
-        properties: properties,
-        description: description,
-      );
+  }) => Schema(
+    type: 'object',
+    required: required,
+    properties: properties,
+    description: description,
+  );
 
   /// An `array` schema whose elements match [items].
   static Schema array(
     Schema items, {
     bool required = false,
     String? description,
-  }) =>
-      Schema(
-        type: 'array',
-        required: required,
-        items: items,
-        description: description,
-      );
+  }) => Schema(
+    type: 'array',
+    required: required,
+    items: items,
+    description: description,
+  );
 
   /// Converts this schema to its OpenAPI 3.1 schema-object representation.
   Map<String, Object?> toOpenApi() {

@@ -10,12 +10,12 @@ import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CacheEntry _entry(String key) => CacheEntry(
-      key: key,
-      statusCode: 200,
-      headers: const {},
-      bodyBytes: Uint8List.fromList('{}'.codeUnits),
-      savedAt: DateTime(2024),
-    );
+  key: key,
+  statusCode: 200,
+  headers: const {},
+  bodyBytes: Uint8List.fromList('{}'.codeUnits),
+  savedAt: DateTime(2024),
+);
 
 /// A custom store written against the 1.6.0 CacheStore surface — no keys()
 /// override. It must still compile and run, which is what keeps the new
@@ -48,8 +48,11 @@ void main() {
       final removed = await cache.evictWhere((k) => k.contains('/todos'));
 
       expect(removed, 2);
-      expect(await store.read('GET https://x.test/users'), isNotNull,
-          reason: 'the whole store must not be cleared');
+      expect(
+        await store.read('GET https://x.test/users'),
+        isNotNull,
+        reason: 'the whole store must not be cleared',
+      );
       expect(await store.read('GET https://x.test/todos'), isNull);
     });
 
@@ -62,17 +65,19 @@ void main() {
       expect((await store.keys()), hasLength(1));
     });
 
-    test('a pre-existing custom store still compiles and no-ops safely',
-        () async {
-      final store = _LegacyStore();
-      await store.write(_entry('GET https://x.test/todos'));
-      final cache = CacheInterceptor(store: store);
+    test(
+      'a pre-existing custom store still compiles and no-ops safely',
+      () async {
+        final store = _LegacyStore();
+        await store.write(_entry('GET https://x.test/todos'));
+        final cache = CacheInterceptor(store: store);
 
-      // Not an EnumerableCacheStore, so selective eviction is a no-op rather
-      // than an error — the entry survives.
-      expect(await cache.evictWhere((k) => true), 0);
-      expect(store.entries, hasLength(1));
-    });
+        // Not an EnumerableCacheStore, so selective eviction is a no-op rather
+        // than an error — the entry survives.
+        expect(await cache.evictWhere((k) => true), 0);
+        expect(store.entries, hasLength(1));
+      },
+    );
   });
 
   group('CacheInterceptor.evictEndpoint', () {
@@ -93,8 +98,11 @@ void main() {
       await store.write(_entry('GET https://x.test/users\nx-note:/todos'));
       final cache = CacheInterceptor(store: store);
 
-      expect(await cache.evictEndpoint('/todos'), 0,
-          reason: 'only the METHOD url line is matched, not header values');
+      expect(
+        await cache.evictEndpoint('/todos'),
+        0,
+        reason: 'only the METHOD url line is matched, not header values',
+      );
       expect((await store.keys()), hasLength(1));
     });
 
@@ -126,8 +134,11 @@ void main() {
       // After eviction the same call must reach the network again.
       expect(await cache.evictEndpoint('/todos'), greaterThan(0));
       await client.get<dynamic>('/todos');
-      expect(adapter.received.length, hits + 1,
-          reason: 'evicted entry must no longer satisfy a cacheFirst read');
+      expect(
+        adapter.received.length,
+        hits + 1,
+        reason: 'evicted entry must no longer satisfy a cacheFirst read',
+      );
     });
   });
 }

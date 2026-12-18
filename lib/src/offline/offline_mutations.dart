@@ -152,14 +152,13 @@ class OfflineMutations {
     Comparator<QueuedRequest>? compare,
     Duration? neverSentMaxAge,
     bool haltOnFailure = false,
-  }) =>
-      OfflineQueueReplayer(
-        store: store,
-        client: client,
-        maxAttempts: maxAttempts,
-        compare: compare,
-        neverSentMaxAge: neverSentMaxAge,
-        haltOnFailure: haltOnFailure,
-        onOutcome: handleOutcome,
-      );
+  }) => OfflineQueueReplayer(
+    store: store,
+    client: client,
+    maxAttempts: maxAttempts,
+    compare: compare,
+    neverSentMaxAge: neverSentMaxAge,
+    haltOnFailure: haltOnFailure,
+    onOutcome: handleOutcome,
+  );
 }
