@@ -165,7 +165,7 @@ This is the destination of the map, issue #25 (Map: flutter_api_client 2.0.0). E
 
 ## Release sequencing
 
-- **No 1.x maintenance branch for now.** A `1.x` branch is cut from `v1.12.0` only if a 1.x fix is ever needed.
+- **1.x maintenance branch:** cut from `v1.12.0` only when a 1.x fix is needed. It was cut for 1.12.1 (the honest SDK floor).
 - The plan said no pre-release; 2.0.0-dev.1 went out on 2026-12-02 instead, and 2.0.0-dev.2 carries the builder split below.
 - Release 2.0.0 when every cell of the CI matrix is green. The release has a CHANGELOG entry that points to `MIGRATION.md`.
 

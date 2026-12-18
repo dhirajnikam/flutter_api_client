@@ -11,7 +11,7 @@ dart run lakos -o /dev/null lib      # non-zero exit on an import cycle
 (cd flutter_api_client_generator && flutter pub get \
   && dart format --output=none --set-exit-if-changed lib test \
   && flutter analyze && flutter test)
-(cd example && flutter pub get \
+(cd example && flutter pub get && rm lib/*.g.dart \
   && dart run build_runner build --delete-conflicting-outputs \
   && git diff --exit-code -- lib && flutter test)
 (cd test_fixes && flutter pub get && dart fix --compare-to-golden)
@@ -28,7 +28,12 @@ dart run lakos -o /dev/null lib      # non-zero exit on an import cycle
   say in `MIGRATION.md` why `dart fix` can't do it. The folder is excluded
   from the root analysis and from the published package.
 - Upgrade/downgrade rewrite `example/pubspec.lock`; restore it before
-  committing unless the change is on purpose.
+  committing unless the change is on purpose. On macOS the example's
+  `pub get` also edits `example/ios/Flutter/{Debug,Release}.xcconfig` and
+  creates `example/ios/Podfile`: restore and delete those too, or the publish
+  dry-run reports modified files.
+- The example step deletes `lib/*.g.dart` before build_runner, so a builder
+  that never loads fails the `git diff` instead of passing on the old files.
 
 ## Import direction under `lib/src`
 

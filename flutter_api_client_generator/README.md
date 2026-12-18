@@ -12,6 +12,8 @@ dependencies.
 
 ## Use
 
+Until 2.0.0 is out, use `^2.0.0-dev.2` for both packages.
+
 ```yaml
 # pubspec.yaml
 dependencies:
@@ -44,7 +46,9 @@ final myApi = ApiSpec(
   title: 'My API',
   version: '1.0.0',
   baseUrl: 'https://api.example.com',
-);
+)..group('Users', (g) {
+    g.endpoint('GET /users', responses: [ResponseExample.ok({'users': []})]);
+  });
 ```
 
 ```sh

@@ -224,7 +224,7 @@ changes:
 # pubspec.yaml
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0
+  flutter_api_client_generator: ^2.0.0 # ^2.0.0-dev.2 until 2.0.0 is out
 ```
 
 ```yaml

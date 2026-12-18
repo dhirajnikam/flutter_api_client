@@ -9,4 +9,5 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git -C "$root" archive HEAD flutter_api_client_generator | tar -x -C "$tmp"
 cd "$tmp/flutter_api_client_generator"
+echo "Publishing $(grep '^version:' pubspec.yaml) from $(git -C "$root" rev-parse --short HEAD) ($(git -C "$root" rev-parse --abbrev-ref HEAD))"
 flutter pub publish "$@"

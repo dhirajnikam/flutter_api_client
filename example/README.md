@@ -54,6 +54,10 @@ The example includes a sample `ApiSpec` (`lib/my_spec.dart`) showing:
 
 ## Running the Example
 
+Run it from a clone of the repository: it uses the sibling
+`flutter_api_client_generator` package by path, which the published
+`flutter_api_client` archive does not include.
+
 ### 1. Install Dependencies
 
 ```bash
