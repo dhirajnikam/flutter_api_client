@@ -23,8 +23,8 @@ Thank you for your interest in contributing! This document provides guidelines a
 
 ### Prerequisites
 
-- Flutter SDK 3.0.0 or later
-- Dart SDK 3.0.0 or later
+- Flutter SDK 3.35 or later (CI uses 3.44.5)
+- Dart SDK 3.9 or later
 - Git
 
 ### Fork and Clone

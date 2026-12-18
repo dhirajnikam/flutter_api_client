@@ -1,3 +1,19 @@
+## 1.12.1
+
+**Release Date**: unreleased  
+**Type**: Patch Release (honest SDK floor)  
+**Breaking Changes**: None.
+
+### Changed
+
+* The SDK constraint is `^3.9.0` instead of `^3.0.0`. `source_gen ^4.2.3`
+  already needs Dart 3.9, so no older SDK could resolve 1.12.0; the
+  constraint now says so on pub.dev. Dart 3.9 is the floor the dependencies
+  set; CI tests Flutter 3.44.5 (Dart 3.12).
+* No behaviour change: the code is reformatted for the new language version,
+  and four `if (x != null)` collection elements became null-aware elements
+  (`?x`).
+
 ## 1.12.0
 
 **Release Date**: 2026-12-01  
