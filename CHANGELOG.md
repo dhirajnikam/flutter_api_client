@@ -1,6 +1,6 @@
 ## 2.0.0-dev.2
 
-**Release Date**: unreleased  
+**Release Date**: 2026-12-19  
 **Type**: Pre-release of the 2.0.0 major. Opt in with `flutter_api_client: ^2.0.0-dev.2`.  
 **Breaking Changes**: Yes, for build_runner users. See [MIGRATION.md](MIGRATION.md#the-builders-moved-to-flutter_api_client_generator).
 
