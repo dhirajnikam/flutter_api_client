@@ -8,7 +8,7 @@ a Markdown API reference, and a backend implementation guide.
 
 [![pub package](https://img.shields.io/pub/v/flutter_api_client.svg)](https://pub.dev/packages/flutter_api_client)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-521%20passing-brightgreen)](#test-suite)
+[![Tests](https://img.shields.io/badge/tests-609%20passing-brightgreen)](#test-suite)
 
 ---
 
@@ -51,28 +51,25 @@ a Markdown API reference, and a backend implementation guide.
 
 ```yaml
 dependencies:
-  flutter_api_client: ^2.0.0
-
-dev_dependencies:
-  build_runner: ^2.15.0
+  flutter_api_client: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
 ```
 
-If you use the code generator, opt the builders into your project's
-`build.yaml` (they no longer auto-apply to every consumer, so apps that only
-use the runtime client don't pay the codegen/analyzer cost):
-
-```yaml
-# build.yaml
-targets:
-  $default:
-    builders:
-      flutter_api_client|api_spec_builder:
-        enabled: true
-      flutter_api_client|api_spec_test_builder:
-        enabled: true
-```
+That is all the runtime client needs.
 
 **2. Define your spec and generate files**
+
+Code generation needs two dev dependencies. The builders live in the separate
+[`flutter_api_client_generator`](https://pub.dev/packages/flutter_api_client_generator)
+package, so an app that only uses the runtime client gets no `build`,
+`source_gen` or `analyzer`. They apply automatically to the package that
+depends on them; no `build.yaml` is needed. The generator needs `source_gen` 4,
+so it cannot share an app with `hive_generator` 2.x.
+
+```yaml
+dev_dependencies:
+  build_runner: ^2.15.0
+  flutter_api_client_generator: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+```
 
 ```dart
 // lib/my_api.dart
@@ -80,13 +77,19 @@ import 'package:flutter_api_client/flutter_api_client.dart';
 part 'my_api.g.dart';
 
 @ApiSpecEntry()
-final myApi = ApiSpec(
-  title: 'My API',
-  version: '1.0.0',
-  baseUrl: 'https://api.example.com',
-)..group('Users', (g) {
-    g.endpoint('GET /users', responses: [ResponseExample.ok({'users': []})]);
-  });
+final myApi =
+    ApiSpec(
+      title: 'My API',
+      version: '1.0.0',
+      baseUrl: 'https://api.example.com',
+    )..group('Users', (g) {
+      g.endpoint(
+        'GET /users',
+        responses: [
+          ResponseExample.ok({'users': []}),
+        ],
+      );
+    });
 ```
 
 ```bash
@@ -226,7 +229,7 @@ flutter test --concurrency=8
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_api_client: ^2.0.0
+  flutter_api_client: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
 ```
 
 ```bash
@@ -234,8 +237,10 @@ flutter pub get
 ```
 
 **Runtime dependencies:** see `pubspec.yaml` — [`http`](https://pub.dev/packages/http),
-[`hive`](https://pub.dev/packages/hive) and [`crypto`](https://pub.dev/packages/crypto)
-for the client, plus `build`, `source_gen` and `args` for the spec generator.
+[`hive`](https://pub.dev/packages/hive), [`crypto`](https://pub.dev/packages/crypto)
+and [`web_socket_channel`](https://pub.dev/packages/web_socket_channel) for the
+client, plus `args` for the `gen` CLI. The build_runner builders, with `build`
+and `source_gen`, are in the `flutter_api_client_generator` dev dependency.
 
 **Permissions:** this package does not add Android, iOS, macOS, or web
 permissions of its own. Outbound networking policy (for example Android

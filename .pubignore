@@ -41,5 +41,12 @@ GLOSSARY.md
 # dart fix golden tests for lib/fix_data.yaml (run from the repo, not shipped)
 test_fixes/
 
+# The builder package, published on its own as flutter_api_client_generator
+flutter_api_client_generator/
+tool/publish_generator.sh
+
 # Agent instructions for working on the repo (not needed by package users)
 AGENTS.md
+
+# 100x run ledger (local only)
+verify/

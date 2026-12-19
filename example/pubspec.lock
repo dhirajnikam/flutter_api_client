@@ -220,7 +220,14 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "2.0.0-dev.1"
+    version: "2.0.0-dev.2"
+  flutter_api_client_generator:
+    dependency: "direct dev"
+    description:
+      path: "../flutter_api_client_generator"
+      relative: true
+    source: path
+    version: "2.0.0-dev.2"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -557,7 +564,7 @@ packages:
     source: sdk
     version: "0.0.0"
   source_gen:
-    dependency: "direct dev"
+    dependency: transitive
     description:
       name: source_gen
       sha256: "833ea7d15b5be79949d3d6c077da0267a0bd93c16897b36a771395a91e63086e"

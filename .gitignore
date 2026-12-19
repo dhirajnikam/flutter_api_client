@@ -40,3 +40,7 @@ test_fixes/pubspec.lock
 
 # Claude Code agent context (not part of the published package)
 MEMORY.md
+/flutter_api_client_generator/pubspec.lock
+
+# Local editor extension builds
+*.vsix

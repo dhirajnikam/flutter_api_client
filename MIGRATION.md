@@ -10,12 +10,16 @@ and finishes the offline outbox. The full list is in the
 4. [Check your own implementations](#4-implementer-checklists)
 5. [Read the silent changes](#5-silent-changes)
 
+If you use `@ApiSpecEntry` with build_runner, also see
+[The builders moved to `flutter_api_client_generator`](#the-builders-moved-to-flutter_api_client_generator).
+
 2.0 needs Dart 3.12 / Flutter 3.44.5 or later (`sdk: ^3.12.0`,
 `flutter: ">=3.44.5"`).
 
 ## 1. Run `dart fix`
 
-Bump the dependency, run `flutter pub get`, then:
+Bump the dependency to `flutter_api_client: ^2.0.0-dev.2` (`^2.0.0` once
+2.0.0 is out), run `flutter pub get`, then:
 
 ```sh
 dart fix --dry-run   # see what it will change
@@ -203,6 +207,48 @@ The options are `defaultHeaders`, `defaultAccept`, `defaultAcceptLanguage`,
 | `RequestOptions(tag: ...)` | Removed; nothing read it. Delete the argument. |
 | `on GraphQLException catch (e)` | `GraphQLClient` never threw it. Read `GraphQLResponse.errors`. |
 | `OfflineAutoReplay(replayer: r)..bind(onlineStream)` | `OfflineSyncManager(client: client, onlineStream: onlineStream)..start()` (below) |
+
+### The builders moved to `flutter_api_client_generator`
+
+The build_runner builders (`api_spec_builder`, `api_spec_test_builder`) are now
+in their own package, so `flutter_api_client` no longer depends on `build`,
+`source_gen`, `glob` or `build_config`. `@ApiSpecEntry` and
+`dart run flutter_api_client:gen` stay in `flutter_api_client`, and the
+generated files are the same.
+
+Add the generator as a dev dependency. Its builders apply automatically:
+
+```yaml
+# pubspec.yaml
+dev_dependencies:
+  build_runner: ^2.15.0
+  flutter_api_client_generator: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+```
+
+Without it, build_runner writes nothing, the `part '….g.dart'` file goes
+missing and the app stops compiling.
+
+Bump `flutter_api_client` first (step 1): next to a 1.x client the two sets of
+builders collide and build_runner stops. The generator needs `source_gen` 4, so
+it cannot share an app with `hive_generator` 2.x.
+
+Then delete the `flutter_api_client|api_spec_builder` and
+`flutter_api_client|api_spec_test_builder` entries from your `build.yaml` (the
+whole file, if that was all it held). Left in, they only make build_runner warn
+`Ignoring options for unknown builder`. A `source_gen` dev dependency you added
+only for these builders can go.
+
+Both builders now apply by default. If you had only `api_spec_builder` on, the
+test scaffold `lib/<file>.test.g.dart` appears too. To skip it, turn its
+builder off in `build.yaml`:
+
+```yaml
+targets:
+  $default:
+    builders:
+      flutter_api_client_generator|api_spec_test_builder:
+        enabled: false
+```
 
 ### Offline: `OfflineMutations`, `OfflineSyncManager`, `ApiClient.offlineQueue`
 

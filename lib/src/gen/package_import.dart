@@ -1,5 +1,6 @@
 /// Name of the getter the builder generates next to an `@ApiSpecEntry`
-/// variable; the CLI finds and imports the spec through it.
+/// variable; the CLI finds and imports the spec through it. The builder in
+/// `flutter_api_client_generator` declares the same constant.
 const generatedSpecGetter = r'$generatedSpec';
 
 /// Maps a `lib/`-relative file path (either separator) to its `package:` URI.

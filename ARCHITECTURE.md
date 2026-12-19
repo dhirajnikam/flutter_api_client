@@ -489,7 +489,9 @@ abstract class TokenStorage {
 
 ### Build System
 
-**ApiSpecBuilder** (`lib/src/gen/api_spec_builder.dart`):
+**ApiSpecBuilder** (the separate `flutter_api_client_generator` package, in
+`flutter_api_client_generator/`, so apps that don't generate code don't depend
+on `build` or `source_gen`):
 - Scans for `@ApiSpecEntry()` annotations
 - Generates `part` file with spec accessor
 - Enables static access to spec from tests

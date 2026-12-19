@@ -63,7 +63,9 @@ void main(List<String> args) async {
     stderr.writeln(
       '\n  ✗ No generated spec found.\n\n'
       '  Annotate your ApiSpec variable with @ApiSpecEntry() then run:\n'
-      '    dart run build_runner build\n',
+      '    dart run build_runner build\n\n'
+      '  The builder needs the flutter_api_client_generator dev dependency:\n'
+      '  https://pub.dev/packages/flutter_api_client_generator\n',
     );
     exit(1);
   }
