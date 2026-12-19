@@ -1,6 +1,6 @@
 ## 1.12.1
 
-**Release Date**: unreleased  
+**Release Date**: 2026-12-19  
 **Type**: Patch Release (honest SDK floor)  
 **Breaking Changes**: None.
 
