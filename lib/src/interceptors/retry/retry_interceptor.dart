@@ -3,7 +3,7 @@ import '../../core/error_classification.dart';
 import '../../http/http_adapter.dart';
 import '../interceptor.dart';
 import '../internal_headers.dart';
-import 'retry_policy.dart';
+import '../../core/retry_policy.dart';
 
 /// Retries failed requests according to a [RetryPolicy].
 class RetryInterceptor extends Interceptor {
@@ -39,32 +39,34 @@ class RetryInterceptor extends Interceptor {
     final (:attempt, :mayHaveSent) = _state(req);
     if (policy.shouldRetryError(error, attempt, method: req.method)) {
       await Future.delayed(policy.delayFor(attempt, null));
-      return ProceedResult(_nextAttempt(
-        req,
-        attempt,
-        mayHaveSent: mayHaveSent || !error.neverSent,
-      ));
+      return ProceedResult(
+        _nextAttempt(
+          req,
+          attempt,
+          mayHaveSent: mayHaveSent || !error.neverSent,
+        ),
+      );
     }
     // NetworkError.sent describes only the last attempt. If an earlier one may
     // have reached the server (e.g. a breaker opened between attempts), the
     // call as a whole is ambiguous, so do not let the final error claim
     // otherwise.
     if (error.neverSent && mayHaveSent) {
-      return RejectResult(NetworkError(
-        error.message,
-        // One hop to the transport cause; a breaker rejection has none, so it
-        // becomes the cause itself.
-        cause: error.cause ?? error,
-        stackTrace: error.stackTrace,
-      ));
+      return RejectResult(
+        NetworkError(
+          error.message,
+          // One hop to the transport cause; a breaker rejection has none, so it
+          // becomes the cause itself.
+          cause: error.cause ?? error,
+          stackTrace: error.stackTrace,
+        ),
+      );
     }
     return RejectResult(error);
   }
 
-  RetryPolicy _policyFor(InterceptedRequest req) {
-    final override = req.options.retryPolicy;
-    return override is RetryPolicy ? override : policy;
-  }
+  RetryPolicy _policyFor(InterceptedRequest req) =>
+      req.options.retryPolicy ?? policy;
 
   /// The attempt number, and whether an earlier attempt may have reached the
   /// server.

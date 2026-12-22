@@ -1,10 +1,8 @@
-import '../../core/policies.dart';
-
 /// How a request interacts with the cache.
 enum CacheMode { networkFirst, cacheFirst, staleWhileRevalidate, cacheOnly }
 
 /// How the [CacheInterceptor] should treat a given request.
-class CachePolicy implements CachePolicyInterface {
+class CachePolicy {
   const CachePolicy({
     required this.mode,
     this.ttl = _defaultTtl,
@@ -23,9 +21,7 @@ class CachePolicy implements CachePolicyInterface {
   final bool useEtag;
 
   /// Always hit the network, falling back to the cache on failure.
-  factory CachePolicy.networkFirst({
-    Duration ttl = _defaultTtl,
-  }) =>
+  factory CachePolicy.networkFirst({Duration ttl = _defaultTtl}) =>
       CachePolicy(mode: CacheMode.networkFirst, ttl: ttl);
 
   /// Serve a fresh cached entry without a network call; otherwise fetch.

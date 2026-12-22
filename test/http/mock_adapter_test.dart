@@ -28,20 +28,19 @@ void main() {
           RegExp(r'/posts/search$'),
           statusCode: 200,
           body: [
-            {'id': 1}
+            {'id': 1},
           ],
         );
       final client = ApiClient(
         ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
       );
-      final res = await client.query<List<dynamic>>(
-        'posts/search',
-        {'filter': 'ada'},
-      );
+      final res = await client.query<List<dynamic>>('posts/search', {
+        'filter': 'ada',
+      });
       expect(res.isSuccess, true);
       expect(res.statusCode, 200);
       expect(res.data, [
-        {'id': 1}
+        {'id': 1},
       ]);
       expect(mock.received, hasLength(1));
       expect(mock.received.first.method, 'QUERY');
@@ -59,23 +58,33 @@ void main() {
   group('MockAdapter fallbacks', () {
     test('an unmatched route returns a typed 404, never throws', () async {
       final adapter = MockAdapter();
-      final api = ApiClient(ApiClientConfig.test(
-          baseUrl: 'https://api.example.com', adapter: adapter));
+      final api = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: adapter,
+        ),
+      );
       final res = await api.get<dynamic>('nowhere');
       expect(res.isFailure, true);
       expect((res.error as HttpError).statusCode, 404);
     });
 
-    test('captures requests for assertion and matches by method + path',
-        () async {
-      final adapter = MockAdapter()
-        ..on('GET', '/ping', statusCode: 200, body: {'ok': true});
-      final api = ApiClient(ApiClientConfig.test(
-          baseUrl: 'https://api.example.com', adapter: adapter));
-      final res = await api.get<dynamic>('ping');
-      expect(res.isSuccess, true);
-      expect(adapter.received, hasLength(1));
-      expect(adapter.received.single.method, 'GET');
-    });
+    test(
+      'captures requests for assertion and matches by method + path',
+      () async {
+        final adapter = MockAdapter()
+          ..on('GET', '/ping', statusCode: 200, body: {'ok': true});
+        final api = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: adapter,
+          ),
+        );
+        final res = await api.get<dynamic>('ping');
+        expect(res.isSuccess, true);
+        expect(adapter.received, hasLength(1));
+        expect(adapter.received.single.method, 'GET');
+      },
+    );
   });
 }

@@ -158,8 +158,9 @@ void main() {
       );
       spec.endpoint('DELETE /sessions/current');
       final json = OpenApiGenerator(spec).toJson();
-      final op = ((json['paths'] as Map)['/sessions/current'] as Map)['delete']
-          as Map<String, Object?>;
+      final op =
+          ((json['paths'] as Map)['/sessions/current'] as Map)['delete']
+              as Map<String, Object?>;
       final responses = op['responses'] as Map;
       expect(responses, isNotEmpty);
       expect(responses['204'], {'description': 'No Content'});
@@ -278,28 +279,29 @@ void main() {
     });
 
     test(
-        'OpenAPI keeps security:[] for public endpoints and omits null summary',
-        () {
-      final spec = ApiSpec(
-        title: 'Public',
-        version: '1.0.0',
-        baseUrl: 'https://api.test',
-      );
-      // No summary, and auth:false => must emit `security: []` (OpenAPI's
-      // "this operation is public") in both JSON and YAML.
-      spec.endpoint('GET /health', auth: false);
-      final json = OpenApiGenerator(spec).toJson();
-      final op =
-          (json['paths'] as Map)['/health']['get'] as Map<String, Object?>;
-      expect(op.containsKey('security'), isTrue);
-      expect(op['security'], isEmpty);
-      // A null summary must not be serialised as `"summary": null`.
-      expect(op.containsKey('summary'), isFalse);
+      'OpenAPI keeps security:[] for public endpoints and omits null summary',
+      () {
+        final spec = ApiSpec(
+          title: 'Public',
+          version: '1.0.0',
+          baseUrl: 'https://api.test',
+        );
+        // No summary, and auth:false => must emit `security: []` (OpenAPI's
+        // "this operation is public") in both JSON and YAML.
+        spec.endpoint('GET /health', auth: false);
+        final json = OpenApiGenerator(spec).toJson();
+        final op =
+            (json['paths'] as Map)['/health']['get'] as Map<String, Object?>;
+        expect(op.containsKey('security'), isTrue);
+        expect(op['security'], isEmpty);
+        // A null summary must not be serialised as `"summary": null`.
+        expect(op.containsKey('summary'), isFalse);
 
-      final yaml = OpenApiGenerator(spec).toYaml();
-      expect(yaml, contains('security: []'));
-      expect(yaml, isNot(contains('summary: null')));
-    });
+        final yaml = OpenApiGenerator(spec).toYaml();
+        expect(yaml, contains('security: []'));
+        expect(yaml, isNot(contains('summary: null')));
+      },
+    );
 
     test('Markdown contains tags + endpoints', () {
       final md = MarkdownDocGenerator(_sampleSpec()).generate();

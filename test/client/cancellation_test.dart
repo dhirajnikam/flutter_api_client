@@ -15,8 +15,11 @@ class _ManualBodyClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     sendCalls++;
-    return http.StreamedResponse(body.stream, status,
-        headers: const {'content-type': 'application/octet-stream'});
+    return http.StreamedResponse(
+      body.stream,
+      status,
+      headers: const {'content-type': 'application/octet-stream'},
+    );
   }
 
   @override
@@ -47,23 +50,29 @@ void main() {
   // CANCELLATION through the client: pre-send and mid-flight abort.
   // =========================================================================
   group('cancellation contract', () {
-    test('cancel before send -> CancelError, request never hits the wire',
-        () async {
-      final c = _ManualBodyClient();
-      final api = _clientFor(c);
-      final token = CancelToken()..cancel('pre-empt');
-      final res = await api.get<dynamic>('x',
-          options: RequestOptions(cancelToken: token));
-      expect(res.error, isA<CancelError>());
-      expect(c.sendCalls, 0, reason: 'a pre-cancelled request is never sent');
-    });
+    test(
+      'cancel before send -> CancelError, request never hits the wire',
+      () async {
+        final c = _ManualBodyClient();
+        final api = _clientFor(c);
+        final token = CancelToken()..cancel('pre-empt');
+        final res = await api.get<dynamic>(
+          'x',
+          options: RequestOptions(cancelToken: token),
+        );
+        expect(res.error, isA<CancelError>());
+        expect(c.sendCalls, 0, reason: 'a pre-cancelled request is never sent');
+      },
+    );
 
     test('cancel mid buffered-body -> CancelError, client closed', () async {
       final c = _ManualBodyClient();
       final api = _clientFor(c);
       final token = CancelToken();
-      final fut =
-          api.get<dynamic>('x', options: RequestOptions(cancelToken: token));
+      final fut = api.get<dynamic>(
+        'x',
+        options: RequestOptions(cancelToken: token),
+      );
       c.body.add(utf8.encode('partial'));
       await Future<void>.delayed(Duration.zero);
       token.cancel('user abort');

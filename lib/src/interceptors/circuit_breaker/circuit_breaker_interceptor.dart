@@ -36,18 +36,20 @@ enum CircuitState {
 /// 16) later succeeds it still closes the circuit, so a slow but healthy
 /// origin can recover, but its failure is ignored.
 ///
-/// Place it BEFORE `RetryInterceptor` in the interceptor list so retries of a
-/// tripped host are also cut short. In that order the breaker sees only each
-/// call's final outcome, so [failureThreshold] counts failed calls, not
-/// individual retry attempts. In that order the half-open probe's own retries
-/// are let through, and its final outcome closes or reopens the circuit.
+/// Goes in the `ApiClientConfig.circuitBreaker` slot, which runs it outside
+/// `RetryInterceptor`: retries of a tripped host are cut short, and the
+/// breaker sees only each call's final outcome, so [failureThreshold] counts
+/// failed calls, not individual retry attempts. The half-open probe's own
+/// retries are let through, and its final outcome closes or reopens the
+/// circuit.
 ///
 /// ```dart
-/// interceptors: [
-///   CircuitBreakerInterceptor(failureThreshold: 5,
+/// ApiClientConfig(
+///   baseUrl: 'https://api.example.com',
+///   circuitBreaker: CircuitBreakerInterceptor(failureThreshold: 5,
 ///       cooldown: const Duration(seconds: 30)),
-///   RetryInterceptor(policy: RetryPolicy()),
-/// ]
+///   retry: RetryInterceptor(policy: RetryPolicy()),
+/// )
 /// ```
 ///
 /// Cancellation ([CancelError]) and 4xx responses are not failures — they
@@ -58,9 +60,9 @@ class CircuitBreakerInterceptor extends Interceptor {
     this.cooldown = const Duration(seconds: 30),
     this.onStateChange,
     DateTime Function()? now,
-  })  : _now = now ?? _monotonicNow(),
-        assert(failureThreshold > 0, 'failureThreshold must be positive'),
-        assert(cooldown > Duration.zero, 'cooldown must be positive');
+  }) : _now = now ?? _monotonicNow(),
+       assert(failureThreshold > 0, 'failureThreshold must be positive'),
+       assert(cooldown > Duration.zero, 'cooldown must be positive');
 
   /// Clock for cooldowns; injectable so tests need not sleep.
   final DateTime Function() _now;
@@ -171,11 +173,13 @@ class CircuitBreakerInterceptor extends Interceptor {
 
   InterceptorResult _rejectFast(InterceptedRequest req) {
     req.extra[sendStateKey] = SendState.neverSent;
-    return RejectResult(NetworkError(
-      'Circuit breaker open for ${_key(req)}: failing fast '
-      '(origin marked down after $failureThreshold consecutive failures).',
-      sent: false,
-    ));
+    return RejectResult(
+      NetworkError(
+        'Circuit breaker open for ${_key(req)}: failing fast '
+        '(origin marked down after $failureThreshold consecutive failures).',
+        sent: false,
+      ),
+    );
   }
 
   void _record(InterceptedRequest req, {required bool failure}) {

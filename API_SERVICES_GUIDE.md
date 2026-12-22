@@ -8,11 +8,14 @@
 
 ```yaml
 dependencies:
-  flutter_api_client: ^1.9.0
+  flutter_api_client: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 
 dev_dependencies:
   build_runner: ^2.15.0
+  flutter_api_client_generator: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 ```
+
+The generator's builders apply automatically; no `build.yaml` is needed.
 
 ---
 
@@ -80,11 +83,11 @@ final apiClient = ApiClient(
   ApiClientConfig(
     baseUrl: 'https://api.example.com/v1',
     tokenStorage: MemoryTokenStorage(accessToken: 'your-jwt-here'),
-    interceptors: [
-      RetryInterceptor(),
-      CacheInterceptor(store: MemoryCacheStore()),
-      PrettyLogger(),
-    ],
+    // The bundled interceptors go in their slots; the package fixes the order.
+    retry: RetryInterceptor(policy: RetryPolicy()),
+    cache: CacheInterceptor(store: MemoryCacheStore()),
+    // Loggers run on every attempt, next to the transport.
+    attemptInterceptors: [PrettyLogger()],
   ),
 );
 ```

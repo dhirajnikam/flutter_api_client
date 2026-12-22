@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,7 +57,7 @@ class _ThrowingTokenStorage implements TokenStorage {
 
 /// Test double that counts delegate reads.
 class _CountingStorage implements TokenStorage {
-  _CountingStorage({required String Function() onRead}) : _onRead = onRead;
+  _CountingStorage({required this._onRead});
 
   final String Function() _onRead;
 
@@ -77,37 +79,50 @@ class _CountingStorage implements TokenStorage {
 
 void main() {
   group('CachedTokenStorage — background write safety', () {
-    test('clear flushes pending writes so a token cannot be resurrected',
-        () async {
-      final delegate = _SlowTokenStorage();
-      final cached = CachedTokenStorage(delegate);
+    test(
+      'clear flushes pending writes so a token cannot be resurrected',
+      () async {
+        final delegate = _SlowTokenStorage();
+        final cached = CachedTokenStorage(delegate);
 
-      await cached.setAccessToken('fresh-token');
-      // The delegate write is still in flight here; if it overtook clear()
-      // the token would land on disk after logout.
-      await cached.clear();
+        await cached.setAccessToken('fresh-token');
+        // The delegate write is still in flight here; if it overtook clear()
+        // the token would land on disk after logout.
+        await cached.clear();
 
-      expect(delegate.accessToken, isNull,
-          reason: 'the pending write must land before the delegate clear');
-      expect(await cached.getAccessToken(), isNull);
-    });
+        expect(
+          delegate.accessToken,
+          isNull,
+          reason: 'the pending write must land before the delegate clear',
+        );
+        expect(await cached.getAccessToken(), isNull);
+      },
+    );
 
-    test('a failing delegate write is reported, not an unhandled zone error',
-        () async {
-      Object? reported;
-      final cached = CachedTokenStorage(
-        _ThrowingTokenStorage(),
-        onWriteError: (e, st) => reported = e,
-      );
+    test(
+      'a failing delegate write is reported, not an unhandled zone error',
+      () async {
+        Object? reported;
+        final cached = CachedTokenStorage(
+          _ThrowingTokenStorage(),
+          onWriteError: (e, st) => reported = e,
+        );
 
-      await cached.setAccessToken('doomed');
-      expect(await cached.getAccessToken(), 'doomed',
-          reason: 'the cache still serves the value synchronously');
-      await cached.clear();
+        await cached.setAccessToken('doomed');
+        expect(
+          await cached.getAccessToken(),
+          'doomed',
+          reason: 'the cache still serves the value synchronously',
+        );
+        await cached.clear();
 
-      expect(reported, isA<StateError>(),
-          reason: 'the background write failure must reach onWriteError');
-    });
+        expect(
+          reported,
+          isA<StateError>(),
+          reason: 'the background write failure must reach onWriteError',
+        );
+      },
+    );
   });
 
   group('Token storage', () {
@@ -121,14 +136,14 @@ void main() {
     test('cached returns memory first', () async {
       final s = CachedTokenStorage(MemoryTokenStorage(accessToken: 'c'));
       expect(await s.getAccessToken(), 'c');
-      s.updateAccessToken('new');
+      unawaited(s.setAccessToken('new'));
       expect(await s.getAccessToken(), 'new');
     });
 
     test('cached persists in background', () async {
       final inner = MemoryTokenStorage();
       final s = CachedTokenStorage(inner);
-      s.updateAccessToken('immediate');
+      unawaited(s.setAccessToken('immediate'));
       expect(await s.getAccessToken(), 'immediate');
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(await inner.getAccessToken(), 'immediate');
@@ -138,10 +153,12 @@ void main() {
   group('CachedTokenStorage.clearCache', () {
     test('after clearCache next read hits delegate again', () async {
       var delegateReads = 0;
-      final inner = _CountingStorage(onRead: () {
-        delegateReads++;
-        return 'token-from-delegate';
-      });
+      final inner = _CountingStorage(
+        onRead: () {
+          delegateReads++;
+          return 'token-from-delegate';
+        },
+      );
       final cached = CachedTokenStorage(inner);
 
       await cached.getAccessToken();

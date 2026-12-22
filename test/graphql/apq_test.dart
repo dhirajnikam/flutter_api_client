@@ -26,23 +26,31 @@ void main() {
         return AdapterResponse(
           statusCode: 200,
           headers: const {'content-type': 'application/json'},
-          bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode({
-            'errors': [
-              {
-                'message': 'whatever',
-                'extensions': {'code': 'PERSISTED_QUERY_NOT_FOUND'},
-              }
-            ],
-          }))),
+          bodyBytes: Uint8List.fromList(
+            utf8.encode(
+              jsonEncode({
+                'errors': [
+                  {
+                    'message': 'whatever',
+                    'extensions': {'code': 'PERSISTED_QUERY_NOT_FOUND'},
+                  },
+                ],
+              }),
+            ),
+          ),
         );
       }
       // Full document follow-up: succeed.
       return AdapterResponse(
         statusCode: 200,
         headers: const {'content-type': 'application/json'},
-        bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode({
-          'data': {'ok': true},
-        }))),
+        bodyBytes: Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'data': {'ok': true},
+            }),
+          ),
+        ),
       );
     }
 
@@ -73,19 +81,27 @@ void main() {
             return AdapterResponse(
               statusCode: 200,
               headers: const {'content-type': 'application/json'},
-              bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode({
-                'errors': [
-                  {'message': 'PersistedQueryNotSupported'}
-                ],
-              }))),
+              bodyBytes: Uint8List.fromList(
+                utf8.encode(
+                  jsonEncode({
+                    'errors': [
+                      {'message': 'PersistedQueryNotSupported'},
+                    ],
+                  }),
+                ),
+              ),
             );
           }
           return AdapterResponse(
             statusCode: 200,
             headers: const {'content-type': 'application/json'},
-            bodyBytes: Uint8List.fromList(utf8.encode(jsonEncode({
-              'data': {'ok': true},
-            }))),
+            bodyBytes: Uint8List.fromList(
+              utf8.encode(
+                jsonEncode({
+                  'data': {'ok': true},
+                }),
+              ),
+            ),
           );
         });
       final client = ApiClient(
@@ -126,46 +142,56 @@ void main() {
       return spec;
     }
 
-    test('fallback request carries both the document and the persisted hash',
-        () async {
-      final adapter = SpecMockAdapter(gqlSpec());
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: adapter,
-        ),
-      );
-      final gql = GraphQLClient(client, usePersistedQueries: true);
+    test(
+      'fallback request carries both the document and the persisted hash',
+      () async {
+        final adapter = SpecMockAdapter(gqlSpec());
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: adapter,
+          ),
+        );
+        final gql = GraphQLClient(client, usePersistedQueries: true);
 
-      final res = await gql.query<String>(
-        document,
-        decoder: (data) => (data as Map)['me']['name'] as String,
-        includeToken: false,
-      );
-      expect(res.isSuccess, true);
-      expect(res.data, 'Alice');
+        final res = await gql.query<String>(
+          document,
+          decoder: (data) => (data as Map)['me']['name'] as String,
+          includeToken: false,
+        );
+        expect(res.isSuccess, true);
+        expect(res.data, 'Alice');
 
-      // Two requests: the hash-only probe, then the full fallback.
-      expect(adapter.received, hasLength(2));
+        // Two requests: the hash-only probe, then the full fallback.
+        expect(adapter.received, hasLength(2));
 
-      final probe = _bodyJson(adapter.received[0]) as Map;
-      expect(probe.containsKey('query'), isFalse,
-          reason: 'probe must send hash only, never the document');
-      final probeHash =
-          ((probe['extensions'] as Map)['persistedQuery'] as Map)['sha256Hash'];
+        final probe = _bodyJson(adapter.received[0]) as Map;
+        expect(
+          probe.containsKey('query'),
+          isFalse,
+          reason: 'probe must send hash only, never the document',
+        );
+        final probeHash =
+            ((probe['extensions'] as Map)['persistedQuery']
+                as Map)['sha256Hash'];
 
-      final fallback = _bodyJson(adapter.received[1]) as Map;
-      expect(fallback['query'], document,
-          reason: 'fallback must include the full document');
-      final fallbackHash = ((fallback['extensions'] as Map)['persistedQuery']
-          as Map)['sha256Hash'];
+        final fallback = _bodyJson(adapter.received[1]) as Map;
+        expect(
+          fallback['query'],
+          document,
+          reason: 'fallback must include the full document',
+        );
+        final fallbackHash =
+            ((fallback['extensions'] as Map)['persistedQuery']
+                as Map)['sha256Hash'];
 
-      // Both requests use the SHA-256 hex digest required by the APQ protocol,
-      // and the fallback re-sends the same hash so the server registers it.
-      final expected = sha256.convert(utf8.encode(document)).toString();
-      expect(probeHash, expected);
-      expect(fallbackHash, expected);
-    });
+        // Both requests use the SHA-256 hex digest required by the APQ protocol,
+        // and the fallback re-sends the same hash so the server registers it.
+        final expected = sha256.convert(utf8.encode(document)).toString();
+        expect(probeHash, expected);
+        expect(fallbackHash, expected);
+      },
+    );
   });
 
   group('GraphQL APQ default hash', () {
@@ -174,19 +200,22 @@ void main() {
       String? sentHash;
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/graphql$'), (req) async {
-        final body = jsonDecode(utf8.decode(req.body as List<int>))
-            as Map<String, dynamic>;
+        final body =
+            jsonDecode(utf8.decode(req.body as List<int>))
+                as Map<String, dynamic>;
         final pq = (body['extensions'] as Map)['persistedQuery'] as Map;
         sentHash = pq['sha256Hash'] as String?;
         return AdapterResponse(
           statusCode: 200,
           headers: const {'content-type': 'application/json'},
           bodyBytes: Uint8List.fromList(
-            utf8.encode(jsonEncode({
-              'data': {
-                'viewer': {'id': '1'}
-              }
-            })),
+            utf8.encode(
+              jsonEncode({
+                'data': {
+                  'viewer': {'id': '1'},
+                },
+              }),
+            ),
           ),
         );
       });

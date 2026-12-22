@@ -21,8 +21,10 @@ Uint8List _b(String s) => Uint8List.fromList(utf8.encode(s));
 /// so a retry that reads before the write completes would observe the stale
 /// token. This is exactly the "it takes time to write to storage" worry.
 class _SlowWriteStorage implements TokenStorage {
-  _SlowWriteStorage(this._access,
-      {this.writeDelay = const Duration(milliseconds: 30)});
+  _SlowWriteStorage(
+    this._access, {
+    this.writeDelay = const Duration(milliseconds: 30),
+  });
   String? _access;
   final Duration writeDelay;
   int writes = 0;
@@ -47,8 +49,7 @@ class _SlowWriteStorage implements TokenStorage {
 
 void main() {
   group('Concurrent 401 -> single refresh -> retries use the new token', () {
-    test(
-        'six concurrent 401s coalesce to ONE refresh; every retry waits for '
+    test('six concurrent 401s coalesce to ONE refresh; every retry waits for '
         'the slow write and succeeds with the NEW token', () async {
       var refreshes = 0;
       var hits = 0;
@@ -67,27 +68,32 @@ void main() {
           );
         }
         return AdapterResponse(
-            statusCode: 401, headers: const {}, bodyBytes: Uint8List(0));
+          statusCode: 401,
+          headers: const {},
+          bodyBytes: Uint8List(0),
+        );
       });
 
-      final client = ApiClient(ApiClientConfig(
-        baseUrl: 'https://api.example.com',
-        tokenStorage: storage,
-        refreshToken: () async {
-          refreshes++;
-          // The refresh MUST await the slow persistence before returning so the
-          // retry reads the fresh token.
-          await storage.setAccessToken('NEW');
-          return true;
-        },
-        adapter: mock,
-        // No dedup: each GET runs its own chain, so all six genuinely reach the
-        // 401 handler concurrently.
-      ));
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          tokenStorage: storage,
+          refreshToken: () async {
+            refreshes++;
+            // The refresh MUST await the slow persistence before returning so the
+            // retry reads the fresh token.
+            await storage.setAccessToken('NEW');
+            return true;
+          },
+          adapter: mock,
+          // No dedup: each GET runs its own chain, so all six genuinely reach the
+          // 401 handler concurrently.
+        ),
+      );
 
-      final results = await within(Future.wait([
-        for (var i = 0; i < 6; i++) client.get<dynamic>('me'),
-      ]));
+      final results = await within(
+        Future.wait([for (var i = 0; i < 6; i++) client.get<dynamic>('me')]),
+      );
 
       for (final r in results) {
         expect(r.isSuccess, isTrue);
@@ -101,11 +107,12 @@ void main() {
       expect(storage.writes, 1, reason: 'token written exactly once');
     });
 
-    test(
-        'CachedTokenStorage: the new token is usable immediately while the '
+    test('CachedTokenStorage: the new token is usable immediately while the '
         'slow disk write is still pending, and it still persists', () async {
-      final delegate = _SlowWriteStorage('OLD',
-          writeDelay: const Duration(milliseconds: 60));
+      final delegate = _SlowWriteStorage(
+        'OLD',
+        writeDelay: const Duration(milliseconds: 60),
+      );
       final cached = CachedTokenStorage(delegate);
       var refreshes = 0;
 
@@ -119,26 +126,31 @@ void main() {
           );
         }
         return AdapterResponse(
-            statusCode: 401, headers: const {}, bodyBytes: Uint8List(0));
+          statusCode: 401,
+          headers: const {},
+          bodyBytes: Uint8List(0),
+        );
       });
 
-      final client = ApiClient(ApiClientConfig(
-        baseUrl: 'https://api.example.com',
-        tokenStorage: cached,
-        refreshToken: () async {
-          refreshes++;
-          // CachedTokenStorage updates its in-memory cache synchronously and
-          // persists to the slow delegate in the background, so this returns
-          // fast and the cache already holds NEW.
-          await cached.setAccessToken('NEW');
-          return true;
-        },
-        adapter: mock,
-      ));
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          tokenStorage: cached,
+          refreshToken: () async {
+            refreshes++;
+            // CachedTokenStorage updates its in-memory cache synchronously and
+            // persists to the slow delegate in the background, so this returns
+            // fast and the cache already holds NEW.
+            await cached.setAccessToken('NEW');
+            return true;
+          },
+          adapter: mock,
+        ),
+      );
 
-      final results = await within(Future.wait([
-        for (var i = 0; i < 4; i++) client.get<dynamic>('me'),
-      ]));
+      final results = await within(
+        Future.wait([for (var i = 0; i < 4; i++) client.get<dynamic>('me')]),
+      );
 
       // Retries succeeded reading NEW from the cache, well before the 60ms
       // delegate write could have completed.
@@ -165,18 +177,23 @@ void main() {
       mock.onRequest('GET', RegExp(r'/me$'), (_) async {
         hits++;
         return AdapterResponse(
-            statusCode: 401, headers: const {}, bodyBytes: Uint8List(0));
+          statusCode: 401,
+          headers: const {},
+          bodyBytes: Uint8List(0),
+        );
       });
 
-      final client = ApiClient(ApiClientConfig(
-        baseUrl: 'https://api.example.com',
-        tokenStorage: storage,
-        refreshToken: () async {
-          refreshes++;
-          return true; // BUG in caller: forgot to write the new token.
-        },
-        adapter: mock,
-      ));
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          tokenStorage: storage,
+          refreshToken: () async {
+            refreshes++;
+            return true; // BUG in caller: forgot to write the new token.
+          },
+          adapter: mock,
+        ),
+      );
 
       final r = await within(client.get<dynamic>('me'));
       expect(r.statusCode, 401, reason: 'surfaces the 401, does not hang');

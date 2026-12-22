@@ -9,14 +9,13 @@ InterceptedRequest _req({
   String endpoint = '/x',
   Map<String, String>? headers,
   Object? data,
-}) =>
-    InterceptedRequest(
-      method: method,
-      endpoint: endpoint,
-      headers: headers ?? <String, String>{},
-      options: const RequestOptions(),
-      data: data,
-    );
+}) => InterceptedRequest(
+  method: method,
+  endpoint: endpoint,
+  headers: headers ?? <String, String>{},
+  options: const RequestOptions(),
+  data: data,
+);
 
 void main() {
   group('CurlLogger', () {
@@ -156,8 +155,11 @@ void main() {
       );
 
       await client.get<dynamic>('broken');
-      expect(lines.last, allOf(contains('broken'), contains('down')),
-          reason: 'the failure itself is logged, not just the request');
+      expect(
+        lines.last,
+        allOf(contains('broken'), contains('down')),
+        reason: 'the failure itself is logged, not just the request',
+      );
     });
 
     test('truncates long response body at 2000 chars with ellipsis', () async {
@@ -188,36 +190,38 @@ void main() {
       expect(responseLine, isNot(contains('x' * 2001)));
     });
 
-    test('redacts sensitive response headers and token-like response keys',
-        () async {
-      final lines = <String>[];
-      final mock = MockAdapter();
-      mock.onRequest(
-        'GET',
-        RegExp(r'/session$'),
-        (_) async => AdapterResponse(
-          statusCode: 200,
-          headers: const {'set-cookie': 'sid=abc123; HttpOnly'},
-          bodyBytes: _b('{"accessToken":"jwt-123","profile":{"name":"A"}}'),
-        ),
-      );
+    test(
+      'redacts sensitive response headers and token-like response keys',
+      () async {
+        final lines = <String>[];
+        final mock = MockAdapter();
+        mock.onRequest(
+          'GET',
+          RegExp(r'/session$'),
+          (_) async => AdapterResponse(
+            statusCode: 200,
+            headers: const {'set-cookie': 'sid=abc123; HttpOnly'},
+            bodyBytes: _b('{"accessToken":"jwt-123","profile":{"name":"A"}}'),
+          ),
+        );
 
-      final client = ApiClient(
-        ApiClientConfig.test(
-          baseUrl: 'https://api.example.com',
-          adapter: mock,
-          interceptors: [PrettyLogger(printer: lines.add, useColors: false)],
-        ),
-      );
+        final client = ApiClient(
+          ApiClientConfig.test(
+            baseUrl: 'https://api.example.com',
+            adapter: mock,
+            interceptors: [PrettyLogger(printer: lines.add, useColors: false)],
+          ),
+        );
 
-      await client.get<dynamic>('session');
+        await client.get<dynamic>('session');
 
-      final responseLog = lines.last;
-      expect(responseLog, contains('set-cookie: <redacted>'));
-      expect(responseLog, isNot(contains('sid=abc123')));
-      expect(responseLog, contains('"accessToken":"<redacted>"'));
-      expect(responseLog, isNot(contains('jwt-123')));
-    });
+        final responseLog = lines.last;
+        expect(responseLog, contains('set-cookie: <redacted>'));
+        expect(responseLog, isNot(contains('sid=abc123')));
+        expect(responseLog, contains('"accessToken":"<redacted>"'));
+        expect(responseLog, isNot(contains('jwt-123')));
+      },
+    );
   });
 
   group('Logger — case-insensitive header redaction', () {
@@ -228,9 +232,9 @@ void main() {
         useColors: false,
         redactHeaders: const {'Authorization', 'X-Secret'}, // mixed case
       );
-      await logger.onRequest(_req(
-        headers: {'Authorization': 'Bearer abc', 'X-Secret': 'hush'},
-      ));
+      await logger.onRequest(
+        _req(headers: {'Authorization': 'Bearer abc', 'X-Secret': 'hush'}),
+      );
       final out = lines.join('\n');
       expect(out, contains('<redacted>'));
       expect(out, isNot(contains('Bearer abc')));
@@ -243,9 +247,7 @@ void main() {
         printer: lines.add,
         redactHeaders: const {'Authorization'},
       );
-      await logger.onRequest(_req(
-        headers: {'Authorization': 'Bearer abc'},
-      ));
+      await logger.onRequest(_req(headers: {'Authorization': 'Bearer abc'}));
       expect(lines.single, isNot(contains('Bearer abc')));
       expect(lines.single, contains('<redacted>'));
     });
@@ -254,17 +256,21 @@ void main() {
   group('credential and long-body redaction', () {
     Future<List<String>> logged(Interceptor logger) async {
       final mock = MockAdapter()
-        ..on('GET', '/me', statusCode: 200, body: {
-          'password': 'hunter2',
-          'padding': 'x' * 3000,
-        });
-      final client = ApiClient(ApiClientConfig(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        tokenStorage: MemoryTokenStorage(accessToken: 'secret-token'),
-        authHeaderName: 'X-Session',
-        interceptors: [logger],
-      ));
+        ..on(
+          'GET',
+          '/me',
+          statusCode: 200,
+          body: {'password': 'hunter2', 'padding': 'x' * 3000},
+        );
+      final client = ApiClient(
+        ApiClientConfig(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          tokenStorage: MemoryTokenStorage(accessToken: 'secret-token'),
+          authHeaderName: 'X-Session',
+          interceptors: [logger],
+        ),
+      );
       await client.get<dynamic>('me');
       return [];
     }
@@ -282,12 +288,14 @@ void main() {
       expect(lines.join('\n'), isNot(contains('secret-token')));
     });
 
-    test('PrettyLogger redacts a body that is longer than the preview',
-        () async {
-      final lines = <String>[];
-      await logged(PrettyLogger(printer: lines.add, useColors: false));
-      expect(lines.join('\n'), isNot(contains('hunter2')));
-      expect(lines.join('\n'), contains('…'));
-    });
+    test(
+      'PrettyLogger redacts a body that is longer than the preview',
+      () async {
+        final lines = <String>[];
+        await logged(PrettyLogger(printer: lines.add, useColors: false));
+        expect(lines.join('\n'), isNot(contains('hunter2')));
+        expect(lines.join('\n'), contains('…'));
+      },
+    );
   });
 }

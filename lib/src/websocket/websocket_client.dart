@@ -50,10 +50,8 @@ abstract class WebSocketConnection {
 }
 
 /// Opens a [WebSocketConnection] to [url].
-typedef WebSocketConnector = WebSocketConnection Function(
-  Uri url,
-  Iterable<String>? protocols,
-);
+typedef WebSocketConnector =
+    WebSocketConnection Function(Uri url, Iterable<String>? protocols);
 
 /// Why and how a connection ended.
 class WebSocketCloseInfo {
@@ -158,19 +156,18 @@ class WebSocketClient<T> {
     this.connectTimeout = const Duration(seconds: 15),
     this.maxQueue = 100,
     Object Function(Object? data)? encode,
-    T Function(Object frame)? decode,
+    this._decode,
     WebSocketConnector? connector,
     Random? random,
-  })  : assert(
-          (url == null) != (urlProvider == null),
-          'Pass exactly one of url and urlProvider',
-        ),
-        _url = url,
-        _urlProvider = urlProvider,
-        _encode = encode ?? _defaultEncode,
-        _decode = decode,
-        _connector = connector ?? _channelConnector,
-        _random = random ?? Random();
+  }) : assert(
+         (url == null) != (urlProvider == null),
+         'Pass exactly one of url and urlProvider',
+       ),
+       _url = url,
+       _urlProvider = urlProvider,
+       _encode = encode ?? _defaultEncode,
+       _connector = connector ?? _channelConnector,
+       _random = random ?? Random();
 
   /// Sub-protocols offered to the server.
   final Iterable<String>? protocols;
@@ -368,8 +365,8 @@ class WebSocketClient<T> {
       final Object raw = frame is String
           ? frame
           : frame is Uint8List
-              ? frame
-              : Uint8List.fromList(frame as List<int>);
+          ? frame
+          : Uint8List.fromList(frame as List<int>);
       final decode = _decode;
       decoded = decode != null ? decode(raw) : _defaultDecode(raw) as T;
     } catch (e) {
@@ -390,7 +387,8 @@ class WebSocketClient<T> {
     final policy = reconnect;
     final attempt = _attempts++;
     final maxAttempts = policy?.maxAttempts;
-    final willReconnect = policy != null &&
+    final willReconnect =
+        policy != null &&
         (maxAttempts == null || attempt < maxAttempts) &&
         (policy.shouldReconnect?.call(code, reason) ?? true);
 

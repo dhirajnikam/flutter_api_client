@@ -17,18 +17,20 @@ void main() {
 
     test('list values repeat the key', () {
       expect(
-          buildQueryString({
-            'id': [1, 2, 3]
-          }),
-          'id=1&id=2&id=3');
+        buildQueryString({
+          'id': [1, 2, 3],
+        }),
+        'id=1&id=2&id=3',
+      );
     });
 
     test('nested maps bracket the key', () {
       expect(
-          buildQueryString({
-            'filter': {'name': 'foo'}
-          }),
-          'filter%5Bname%5D=foo');
+        buildQueryString({
+          'filter': {'name': 'foo'},
+        }),
+        'filter%5Bname%5D=foo',
+      );
     });
 
     test('special characters in keys and values are percent-encoded', () {
@@ -77,10 +79,11 @@ void main() {
 
     test('a list value of nulls collapses to nothing', () {
       expect(
-          buildQueryString({
-            'id': [null, null]
-          }),
-          '');
+        buildQueryString({
+          'id': [null, null],
+        }),
+        '',
+      );
     });
   });
 
@@ -96,23 +99,22 @@ void main() {
   });
 
   group('Query encoding', () {
-    test('default buildQueryString unchanged (repeated keys, dropped nulls)',
-        () {
-      final qs = buildQueryString({
-        'tags': ['a', 'b'],
-        'q': null,
-        'filter': {'name': 'foo'},
-      });
-      expect(qs, 'tags=a&tags=b&filter%5Bname%5D=foo');
-    });
+    test(
+      'default buildQueryString unchanged (repeated keys, dropped nulls)',
+      () {
+        final qs = buildQueryString({
+          'tags': ['a', 'b'],
+          'q': null,
+          'filter': {'name': 'foo'},
+        });
+        expect(qs, 'tags=a&tags=b&filter%5Bname%5D=foo');
+      },
+    );
 
     test('comma list format', () {
-      final qs = buildQueryString(
-        {
-          'tags': ['a', 'b', 'c']
-        },
-        const QueryEncoder(listFormat: QueryListFormat.comma),
-      );
+      final qs = buildQueryString({
+        'tags': ['a', 'b', 'c'],
+      }, const QueryEncoder(listFormat: QueryListFormat.comma));
       expect(qs, 'tags=a,b,c');
     });
 
@@ -142,10 +144,14 @@ void main() {
           queryEncoder: const QueryEncoder(listFormat: QueryListFormat.comma),
         ),
       );
-      await client.get<dynamic>('x',
-          options: const RequestOptions(queryParameters: {
-            'ids': [1, 2, 3]
-          }));
+      await client.get<dynamic>(
+        'x',
+        options: const RequestOptions(
+          queryParameters: {
+            'ids': [1, 2, 3],
+          },
+        ),
+      );
       expect(mock.received.single.url.query, 'ids=1,2,3');
     });
   });
@@ -157,13 +163,15 @@ void main() {
   });
 
   group('buildUri edge cases', () {
-    test('base URL without trailing slash and endpoint without leading slash',
-        () {
-      final uri = buildUri(
-        baseUrl: 'https://api.example.com',
-        endpoint: 'users',
-      );
-      expect(uri.toString(), 'https://api.example.com/users');
-    });
+    test(
+      'base URL without trailing slash and endpoint without leading slash',
+      () {
+        final uri = buildUri(
+          baseUrl: 'https://api.example.com',
+          endpoint: 'users',
+        );
+        expect(uri.toString(), 'https://api.example.com/users');
+      },
+    );
   });
 }

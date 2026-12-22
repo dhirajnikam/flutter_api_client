@@ -14,10 +14,11 @@ import 'http_adapter.dart';
 /// [CancelError] to the caller, but this adapter will not close the shared
 /// client on behalf of one request.
 class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
-  DefaultHttpAdapter(
-      {http.Client Function()? clientFactory, http.Client? client})
-      : _clientFactory = clientFactory ?? (() => http.Client()),
-        _sharedClient = client;
+  DefaultHttpAdapter({
+    http.Client Function()? clientFactory,
+    http.Client? client,
+  }) : _clientFactory = clientFactory ?? (() => http.Client()),
+       _sharedClient = client;
 
   final http.Client Function() _clientFactory;
   final http.Client? _sharedClient;
@@ -223,7 +224,10 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
   }
 
   ApiException _asApiException(
-      Object e, StackTrace st, AdapterRequest request) {
+    Object e,
+    StackTrace st,
+    AdapterRequest request,
+  ) {
     if (e is ApiException) return e;
     if (e is TimeoutException) {
       return TimeoutError(
@@ -300,13 +304,12 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
     required String direction,
     required int limitBytes,
     required int actualBytes,
-  }) =>
-      PayloadTooLargeError(
-        '$direction body exceeded configured limit of $limitBytes bytes',
-        limitBytes: limitBytes,
-        actualBytes: actualBytes,
-        direction: direction,
-      );
+  }) => PayloadTooLargeError(
+    '$direction body exceeded configured limit of $limitBytes bytes',
+    limitBytes: limitBytes,
+    actualBytes: actualBytes,
+    direction: direction,
+  );
 
   @override
   void close() {

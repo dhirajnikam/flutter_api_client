@@ -14,10 +14,10 @@ Uint8List encodeMockBody(Object? body) {
 
 /// A response with a JSON content type carrying [body].
 AdapterResponse jsonResponse(int statusCode, Object? body) => AdapterResponse(
-      statusCode: statusCode,
-      headers: const {'content-type': 'application/json'},
-      bodyBytes: encodeMockBody(body),
-    );
+  statusCode: statusCode,
+  headers: const {'content-type': 'application/json'},
+  bodyBytes: encodeMockBody(body),
+);
 
 /// The JSON `404` a mock returns when it has no [what] matching [req].
 AdapterResponse notFoundResponse(String what, AdapterRequest req) =>

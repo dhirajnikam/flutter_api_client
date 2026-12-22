@@ -24,6 +24,7 @@ migrate_working_dir/
 # Flutter/Dart/Pub related
 # Libraries should not include pubspec.lock, per https://dart.dev/guides/libraries/private-files#pubspeclock.
 /pubspec.lock
+test_fixes/pubspec.lock
 **/doc/api/
 .dart_tool/
 .flutter-plugins-dependencies
@@ -39,3 +40,7 @@ migrate_working_dir/
 
 # Claude Code agent context (not part of the published package)
 MEMORY.md
+/flutter_api_client_generator/pubspec.lock
+
+# Local editor extension builds
+*.vsix

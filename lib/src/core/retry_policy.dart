@@ -1,13 +1,12 @@
 import 'dart:math';
 
-import '../../core/api_exception.dart';
-import '../../core/error_classification.dart';
-import '../../core/policies.dart';
-import '../../http/http_adapter.dart';
-import '../../core/headers.dart';
+import 'adapter_response.dart';
+import 'api_exception.dart';
+import 'error_classification.dart';
+import 'headers.dart';
 
 /// Decides whether and when to retry a failed request.
-class RetryPolicy implements RetryPolicyInterface {
+class RetryPolicy {
   RetryPolicy({
     this.maxAttempts = 3,
     this.baseDelay = const Duration(milliseconds: 200),
@@ -66,27 +65,27 @@ class RetryPolicy implements RetryPolicyInterface {
     Duration maxDelay = const Duration(seconds: 30),
     Set<int>? retryOnStatus,
     Set<String>? safeMethods,
-  }) =>
-      RetryPolicy(
-        maxAttempts: maxAttempts,
-        baseDelay: baseDelay,
-        maxDelay: maxDelay,
-        retryOnStatus: retryOnStatus ?? _defaultRetryOnStatus,
-        safeMethods: safeMethods ?? _defaultSafeMethods,
-      );
+  }) => RetryPolicy(
+    maxAttempts: maxAttempts,
+    baseDelay: baseDelay,
+    maxDelay: maxDelay,
+    retryOnStatus: retryOnStatus ?? _defaultRetryOnStatus,
+    safeMethods: safeMethods ?? _defaultSafeMethods,
+  );
 
   /// Whether a response with this status should be retried at [attempt].
   bool shouldRetryResponse(
     AdapterResponse res,
     int attempt, {
     String method = 'GET',
-  }) =>
-      _mayRetry(attempt, method) && retryOnStatus.contains(res.statusCode);
+  }) => _mayRetry(attempt, method) && retryOnStatus.contains(res.statusCode);
 
   /// Whether a thrown [ApiException] should be retried at [attempt].
-  bool shouldRetryError(ApiException err, int attempt,
-          {String method = 'GET'}) =>
-      _mayRetry(attempt, method) && retryOnException(err);
+  bool shouldRetryError(
+    ApiException err,
+    int attempt, {
+    String method = 'GET',
+  }) => _mayRetry(attempt, method) && retryOnException(err);
 
   bool _mayRetry(int attempt, String method) =>
       attempt < maxAttempts && safeMethods.contains(method.toUpperCase());

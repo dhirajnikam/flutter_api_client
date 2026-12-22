@@ -11,7 +11,8 @@ Thank you for your interest in contributing! This document provides guidelines a
 5. [Code Style](#code-style)
 6. [Commit Messages](#commit-messages)
 7. [Pull Request Process](#pull-request-process)
-8. [Reporting Issues](#reporting-issues)
+8. [Releasing](#releasing)
+9. [Reporting Issues](#reporting-issues)
 
 ## Code of Conduct
 
@@ -23,8 +24,8 @@ Thank you for your interest in contributing! This document provides guidelines a
 
 ### Prerequisites
 
-- Flutter SDK 3.0.0 or later
-- Dart SDK 3.0.0 or later
+- Flutter SDK 3.44.5 or later
+- Dart SDK 3.12 or later
 - Git
 
 ### Fork and Clone
@@ -313,6 +314,30 @@ Describe testing done
 - Maintainers will review your PR
 - Address feedback by pushing new commits
 - Once approved, a maintainer will merge
+
+## Releasing
+
+This repository publishes two packages, `flutter_api_client` (the root) and
+`flutter_api_client_generator` (the builders, in `flutter_api_client_generator/`),
+at the same version. A 1.x patch comes from the `1.x` branch.
+
+1. Merge the release branch to `main` (the generator's `repository:` link and
+   the README links point there) and wait for CI to pass on every cell.
+2. In the root `CHANGELOG.md`, replace `unreleased` with the date, and check
+   both `pubspec.yaml` versions match (bump both for a new dev release). Change
+   the `^2.0.0-dev.N # ^2.0.0 once 2.0.0 is out` snippets in `README.md`,
+   `API_SERVICES_GUIDE.md`, `MIGRATION.md` and the generator README to the new
+   version (`^2.0.0` for the stable release). Commit, push, and let CI pass
+   again before step 3: a dry-run with uncommitted edits reports a warning.
+3. Publish the generator first, so the main README's install lines resolve the
+   moment it appears:
+   `sh tool/publish_generator.sh --dry-run`, then `sh tool/publish_generator.sh`.
+   Do not publish from inside its folder: the root `.pubignore` hides it there.
+4. Publish the main package from the root: `flutter pub publish --dry-run`, then
+   `flutter pub publish`.
+5. Tag `vX.Y.Z` (one tag covers both packages) and push the tag.
+6. For a 1.x patch: on `1.x`, fill its changelog date, `flutter pub publish`,
+   tag `v1.12.N`.
 
 ## Reporting Issues
 

@@ -1,0 +1,4 @@
+import 'package:flutter_api_client/flutter_api_client.dart';
+
+RetryPolicy? retryPolicy;
+CachePolicy? cachePolicy;

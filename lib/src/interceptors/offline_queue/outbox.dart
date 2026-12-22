@@ -1,14 +1,13 @@
-import '../core/form_data.dart';
-import '../core/request_options.dart';
-import '../interceptors/interceptor.dart';
-import '../interceptors/internal_headers.dart';
-import '../interceptors/seeded_extra.dart';
+import '../../core/form_data.dart';
+import '../../core/request_options.dart';
+import '../interceptor.dart';
+import '../internal_headers.dart';
+import '../seeded_extra.dart';
 import 'offline_queue.dart';
 
-/// Internal outbox: the one place a failed write becomes a [QueuedRequest].
-/// Both `OfflineQueueInterceptor` and `OfflineMutations.mutate` capture
-/// through [captureWrite]; each keeps its own gate (when to capture) and its
-/// own policy for a store that fails to persist.
+/// Internal outbox helpers. `OfflineQueueInterceptor` is the only caller of
+/// [captureWrite]; `OfflineMutations.mutate` reaches it by tagging its request
+/// ([taggedForMutate]), and replays are kept out of it ([ownedByOutbox]).
 
 /// The writes the offline queue handles unless told otherwise.
 const Set<String> offlineWriteMethods = {'POST', 'PUT', 'PATCH', 'DELETE'};
@@ -68,10 +67,9 @@ QueuedRequest? captureWrite({
 
 final Object _outboxOwnedKey = Object();
 
-/// [options] (or defaults) as a fresh copy marked as owned by the outbox:
-/// `OfflineQueueReplayer` re-enqueues its own failures and `mutate` queues
-/// its own write, so an `OfflineQueueInterceptor` on the client must not
-/// queue a request sent with it a second time. The mark rides in
+/// [options] (or defaults) as a fresh copy marked as owned by the outbox: a
+/// replay re-enqueues its own failures, so the `OfflineQueueInterceptor` on
+/// the client must not queue a request sent with it a second time. The mark rides in
 /// `InterceptedRequest.extra` (see [seededExtra]) and covers only that
 /// request, not others it triggers (e.g. a token refresh).
 RequestOptions ownedByOutbox(RequestOptions? options) {
@@ -84,34 +82,56 @@ RequestOptions ownedByOutbox(RequestOptions? options) {
 bool isOwnedByOutbox(InterceptedRequest req) =>
     req.extra[_outboxOwnedKey] == true;
 
-/// Either store shape, adapted once so its users need not check it again.
+/// What `OfflineMutations.mutate` hands the interceptor through its request.
 ///
-/// Every record [take] returns counts as still stored until [remove]d. A
-/// peekable store really keeps it; a drain-only store has already handed it
-/// over, so [remove] is a no-op there and [putBack] restores one that must
-/// stay queued after all.
-class OutboxStore {
-  OutboxStore(this.store) : _peekable = store is PeekableOfflineQueueStore;
+/// A mutable holder: `ApiClient` copies the seeded map, so a value written to
+/// the map itself would never reach `mutate`.
+class MutateTag {
+  MutateTag({
+    required this.priority,
+    required this.replaySafety,
+    this.rollback,
+  });
 
-  final OfflineQueueStore store;
-  final bool _peekable;
+  /// Stored on the record in place of the interceptor's `priorityOf`.
+  final int priority;
 
-  /// Every pending record, in replay order.
-  Future<List<QueuedRequest>> take() => _peekable
-      ? (store as PeekableOfflineQueueStore).peekAll()
-      : store.drain();
+  /// Stored on the record in place of the interceptor's `replaySafetyOf`.
+  final ReplaySafety replaySafety;
 
-  Future<void> remove(String id) async {
-    if (_peekable) await store.remove(id);
-  }
+  /// Registered in [pendingRollbacks] under the queued id, before the record
+  /// is stored, so no replay pass can settle it first.
+  final Future<void> Function()? rollback;
 
-  /// Restores a record [take] returned that was not settled.
-  Future<void> putBack(QueuedRequest request) async {
-    if (!_peekable) await store.enqueue(request);
-  }
-
-  /// Records a pass could send. A peekable store counts what it can read
-  /// back, so an unreadable record cannot hold the count above zero forever.
-  Future<int> get pendingCount async =>
-      _peekable ? (await take()).length : await store.length;
+  /// The id of the record the interceptor stored, or `null` when the write
+  /// was not queued.
+  String? queuedId;
 }
+
+final Object _mutateTagKey = Object();
+
+/// [options] (or defaults) as a fresh copy carrying [tag]. The interceptor
+/// queues a write sent with it on any transient error, whatever its
+/// `isOnline` probe and `methods` say (`mutate` has its own method check).
+RequestOptions taggedForMutate(RequestOptions? options, MutateTag tag) {
+  final fresh = (options ?? const RequestOptions()).copyWith();
+  seededExtra[fresh] = {_mutateTagKey: tag};
+  return fresh;
+}
+
+/// The tag [req] was sent with by [taggedForMutate], if any.
+MutateTag? mutateTagOf(InterceptedRequest req) {
+  final tag = req.extra[_mutateTagKey];
+  return tag is MutateTag ? tag : null;
+}
+
+/// Rollbacks of queued `mutate` writes, per offline-queue interceptor and
+/// keyed by [QueuedRequest.id]. The sync manager on the same client settles
+/// them from replay outcomes. In memory only: see `OfflineMutations`.
+final Expando<Map<String, Future<void> Function()>> pendingRollbacks = Expando(
+  'pendingRollbacks',
+);
+
+/// The rollbacks registered for [queue] (an `OfflineQueueInterceptor`).
+Map<String, Future<void> Function()> rollbacksOf(Object queue) =>
+    pendingRollbacks[queue] ??= {};
