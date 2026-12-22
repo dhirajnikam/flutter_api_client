@@ -28,7 +28,7 @@ dev_dependencies:
 
 Needs `flutter_api_client` 2.0.0-dev.2 or later: next to an older client the
 two sets of builders collide and build_runner stops. It needs `source_gen` 4, so
-it cannot share an app with `hive_generator` 2.x (the runtime client can).
+it cannot share an app with `hive_generator` 2.x; `hive_ce_generator` works.
 
 To skip the test scaffold, turn its builder off in `build.yaml`:
 

@@ -63,7 +63,7 @@ Code generation needs two dev dependencies. The builders live in the separate
 package, so an app that only uses the runtime client gets no `build`,
 `source_gen` or `analyzer`. They apply automatically to the package that
 depends on them; no `build.yaml` is needed. The generator needs `source_gen` 4,
-so it cannot share an app with `hive_generator` 2.x.
+so it cannot share an app with `hive_generator` 2.x; `hive_ce_generator` works.
 
 ```yaml
 dev_dependencies:

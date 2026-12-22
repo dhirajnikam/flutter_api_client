@@ -232,7 +232,7 @@ missing and the app stops compiling.
 
 Bump `flutter_api_client` first (step 1): next to a 1.x client the two sets of
 builders collide and build_runner stops. The generator needs `source_gen` 4, so
-it cannot share an app with `hive_generator` 2.x.
+it cannot share an app with `hive_generator` 2.x; `hive_ce_generator` works.
 
 Then delete the `flutter_api_client|api_spec_builder` and
 `flutter_api_client|api_spec_test_builder` entries from your `build.yaml` (the

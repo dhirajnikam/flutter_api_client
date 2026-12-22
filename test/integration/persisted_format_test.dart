@@ -56,13 +56,13 @@ void main() {
   // The fixtures were written by hive 2.2.3, the library 1.x used, so these
   // catch hive_ce failing to read the box files already on users' devices.
   group('box files written by hive 2.2.3', () {
-    Future<Box<String>> openFixture(String name) async {
+    Future<Box<String>> openFixture(String name, {HiveCipher? cipher}) async {
       final dir = await Directory.systemTemp.createTemp(name);
       await File(
         'test/integration/fixtures/$name.hive',
       ).copy('${dir.path}/$name.hive');
       Hive.init(dir.path);
-      final box = await Hive.openBox<String>(name);
+      final box = await Hive.openBox<String>(name, encryptionCipher: cipher);
       addTearDown(() async {
         await box.close();
         await dir.delete(recursive: true);
@@ -87,6 +87,14 @@ void main() {
       expect(utf8.decode(e.bodyBytes), '{"name":"cached"}');
       expect(e.etag, '"v7"');
       expect(e.savedAt, DateTime.utc(2026, 11, 30, 9));
+    });
+
+    test('open when encrypted', () async {
+      final box = await openFixture(
+        'hive_2_2_3_encrypted',
+        cipher: HiveAesCipher(List.generate(32, (i) => i)),
+      );
+      expect(box.get('q'), '{"id":"q-112"}');
     });
   });
 
