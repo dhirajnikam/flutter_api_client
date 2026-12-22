@@ -9,26 +9,45 @@ const _testPath = 'test/api_spec_test.dart';
 
 void main(List<String> args) async {
   final parser = ArgParser()
-    ..addOption('output',
-        abbr: 'o',
-        defaultsTo: 'docs/api',
-        help: 'Output directory for generated files')
-    ..addOption('only',
-        help: 'Comma-separated subset to generate: '
-            '${validGenerators.join(', ')}')
+    ..addOption(
+      'output',
+      abbr: 'o',
+      defaultsTo: 'docs/api',
+      help: 'Output directory for generated files',
+    )
+    ..addOption(
+      'only',
+      help:
+          'Comma-separated subset to generate: '
+          '${validGenerators.join(', ')}',
+    )
     // Each value is spliced into the runner as `BackendFramework.<value>`.
-    ..addOption('framework',
-        defaultsTo: 'none',
-        allowed: [for (final f in BackendFramework.values) EnumName(f).name],
-        help: 'Backend framework for code snippets in backend-guide.md')
-    ..addFlag('no-json',
-        negatable: false, help: 'Skip openapi.json (YAML only)')
-    ..addFlag('no-yaml',
-        negatable: false, help: 'Skip openapi.yaml (JSON only)')
-    ..addFlag('tests',
-        negatable: false, help: 'Shorthand for --only tests; writes $_testPath')
-    ..addFlag('dry-run',
-        negatable: false, help: 'Print output paths without writing files')
+    ..addOption(
+      'framework',
+      defaultsTo: 'none',
+      allowed: [for (final f in BackendFramework.values) EnumName(f).name],
+      help: 'Backend framework for code snippets in backend-guide.md',
+    )
+    ..addFlag(
+      'no-json',
+      negatable: false,
+      help: 'Skip openapi.json (YAML only)',
+    )
+    ..addFlag(
+      'no-yaml',
+      negatable: false,
+      help: 'Skip openapi.yaml (JSON only)',
+    )
+    ..addFlag(
+      'tests',
+      negatable: false,
+      help: 'Shorthand for --only tests; writes $_testPath',
+    )
+    ..addFlag(
+      'dry-run',
+      negatable: false,
+      help: 'Print output paths without writing files',
+    )
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this help');
 
   late ArgResults parsed;
@@ -79,7 +98,8 @@ void main(List<String> args) async {
   File(runnerPath).writeAsStringSync(
     _runnerSource(
       specImport: _relativePath(from: runnerDir, to: parentSpecFile),
-      generatedTestImport: packageImportFor(cwd, parentSpecFile) ??
+      generatedTestImport:
+          packageImportFor(cwd, parentSpecFile) ??
           _relativePath(from: '$cwd/test', to: parentSpecFile),
       outputDir: parsed['output'] as String,
       framework: parsed['framework'] as String,
@@ -95,9 +115,10 @@ void main(List<String> args) async {
 
   ProcessResult result;
   try {
+    final runArgs = ['run', runnerPath];
     result = await Process.run(
       Platform.resolvedExecutable,
-      ['run', runnerPath],
+      runArgs,
       workingDirectory: cwd,
     );
   } finally {
@@ -120,9 +141,10 @@ void main(List<String> args) async {
   if (generators.contains('tests') &&
       !dryRun &&
       File('$cwd/$_testPath').existsSync()) {
+    final formatArgs = ['format', _testPath];
     final fmt = await Process.run(
       Platform.resolvedExecutable,
-      ['format', _testPath],
+      formatArgs,
       workingDirectory: cwd,
     );
     if (fmt.exitCode == 0) {

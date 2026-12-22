@@ -21,7 +21,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: dart format --output=none --set-exit-if-changed bin lib test
       - run: flutter analyze
       - run: flutter test
       # Fails on an import cycle between files under lib/.

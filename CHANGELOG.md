@@ -1,3 +1,14 @@
+## 1.12.2
+
+**Release Date**: unreleased  
+**Type**: Patch Release (formatting)  
+**Breaking Changes**: None.
+
+### Changed
+
+* `bin/gen.dart` is formatted, which pub.dev's score checks. No behaviour
+  change.
+
 ## 1.12.1
 
 **Release Date**: 2026-12-19  

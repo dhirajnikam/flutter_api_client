@@ -4,7 +4,7 @@
 
 ```bash
 flutter pub get
-dart format --output=none --set-exit-if-changed lib test
+dart format --output=none --set-exit-if-changed bin lib test
 flutter analyze
 flutter test
 dart run lakos -o /dev/null lib      # non-zero exit on an import cycle
