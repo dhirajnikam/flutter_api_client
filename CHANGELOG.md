@@ -1,6 +1,6 @@
 ## 2.0.0-dev.3
 
-**Release Date**: unreleased  
+**Release Date**: 2026-12-22  
 **Type**: Pre-release of the 2.0.0 major. Opt in with `flutter_api_client: ^2.0.0-dev.3`.  
 **Breaking Changes**: Yes, for users of the Hive stores. See [MIGRATION.md](MIGRATION.md#hive--hive_ce).
 
