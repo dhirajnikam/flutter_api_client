@@ -10,7 +10,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 
 Future<Box<String>> _openBox(String name) async {
   final dir = await Directory.systemTemp.createTemp('persisted_$name');
@@ -53,6 +53,43 @@ const _queued112Minimal = <String, Object?>{
 };
 
 void main() {
+  // The fixtures were written by hive 2.2.3, the library 1.x used, so these
+  // catch hive_ce failing to read the box files already on users' devices.
+  group('box files written by hive 2.2.3', () {
+    Future<Box<String>> openFixture(String name) async {
+      final dir = await Directory.systemTemp.createTemp(name);
+      await File(
+        'test/integration/fixtures/$name.hive',
+      ).copy('${dir.path}/$name.hive');
+      Hive.init(dir.path);
+      final box = await Hive.openBox<String>(name);
+      addTearDown(() async {
+        await box.close();
+        await dir.delete(recursive: true);
+      });
+      return box;
+    }
+
+    test('keep their queued requests', () async {
+      final box = await openFixture('hive_2_2_3_queue');
+      final r = (await HiveOfflineQueueStore(box).peekAll()).single;
+      expect(r.id, 'q-112');
+      expect(r.body, {'title': 'acheter du café ☕', 'done': false});
+      expect(r.replaySafety, ReplaySafety.atMostOnce);
+      // The overwritten and deleted records in the file stay gone.
+      expect(box.keys, ['q-112']);
+    });
+
+    test('keep their cached responses', () async {
+      final box = await openFixture('hive_2_2_3_cache');
+      const key = 'GET https://api.example.com/profile';
+      final e = (await HiveCacheStore(box).read(key))!;
+      expect(utf8.decode(e.bodyBytes), '{"name":"cached"}');
+      expect(e.etag, '"v7"');
+      expect(e.savedAt, DateTime.utc(2026, 11, 30, 9));
+    });
+  });
+
   group('1.12 QueuedRequest JSON', () {
     test('round-trips through fromJson / toJson unchanged', () {
       for (final json in [_queued112, _queued112Minimal]) {

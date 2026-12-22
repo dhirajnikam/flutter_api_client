@@ -220,14 +220,14 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "2.0.0-dev.2"
+    version: "2.0.0-dev.3"
   flutter_api_client_generator:
     dependency: "direct dev"
     description:
       path: "../flutter_api_client_generator"
       relative: true
     source: path
-    version: "2.0.0-dev.2"
+    version: "2.0.0-dev.3"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -254,14 +254,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.2"
-  hive:
+  hive_ce:
     dependency: "direct main"
     description:
-      name: hive
-      sha256: "8dcf6db979d7933da8217edcec84e9df1bdb4e4edc7fc77dbd5aa74356d6d941"
+      name: hive_ce
+      sha256: "8dd61eae4ed27e86b642dcdb28cc3cb036a95bf8a49a24a20296d8674e93e7c6"
       url: "https://pub.dev"
     source: hosted
-    version: "2.2.3"
+    version: "2.26.1"
   hooks:
     dependency: transitive
     description:
@@ -302,6 +302,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
+  isolate_channel:
+    dependency: transitive
+    description:
+      name: isolate_channel
+      sha256: c79d7ac344e6f7cd2e42b006b920be990136a59aa763f15c3c490350907710a4
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.6.3"
   jni:
     dependency: transitive
     description:

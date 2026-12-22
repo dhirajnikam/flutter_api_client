@@ -1,6 +1,6 @@
 name: flutter_api_client
 description: "Type-safe HTTP client for Flutter/Dart with retries, cache, dedup, refresh-queue auth, cancel tokens, and a spec-driven mock + docs + backend-guide generator."
-version: 2.0.0-dev.2
+version: 2.0.0-dev.3
 homepage: https://github.com/dhirajnikam/flutter_api_client
 repository: https://github.com/dhirajnikam/flutter_api_client
 issue_tracker: https://github.com/dhirajnikam/flutter_api_client/issues
@@ -22,7 +22,9 @@ executables:
 dependencies:
   http: ^1.6.0
   args: ^2.7.0
-  hive: ^2.2.3
+  # Not hive: it imports dart:html, which rules out WASM. 2.20.1 is the first
+  # that throws on a wrong cipher instead of wiping the box.
+  hive_ce: ^2.20.1
   crypto: ^3.0.6
   # Wide range: 2.4 is the first with `ready`; 3.x needs Dart 3.3.
   web_socket_channel: ">=2.4.0 <4.0.0"

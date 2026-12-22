@@ -8,11 +8,11 @@
 
 ```yaml
 dependencies:
-  flutter_api_client: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client_generator: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 ```
 
 The generator's builders apply automatically; no `build.yaml` is needed.

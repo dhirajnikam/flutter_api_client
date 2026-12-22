@@ -1,3 +1,21 @@
+## 2.0.0-dev.3
+
+**Release Date**: unreleased  
+**Type**: Pre-release of the 2.0.0 major. Opt in with `flutter_api_client: ^2.0.0-dev.3`.  
+**Breaking Changes**: Yes, for users of the Hive stores. See [MIGRATION.md](MIGRATION.md#hive--hive_ce).
+
+### Breaking
+
+* `HiveCacheStore` and `HiveOfflineQueueStore` take a `Box<String>` from
+  `hive_ce` instead of `hive`. Replace the `hive` dependency with `hive_ce` and
+  import `package:hive_ce/hive_ce.dart`. Box files written by `hive` 2.2.3
+  still open, so queued requests and cached responses are kept.
+
+### Added
+
+* The package is WASM-ready. `hive` was the only dependency importing
+  `dart:html`.
+
 ## 2.0.0-dev.2
 
 **Release Date**: 2026-12-19  

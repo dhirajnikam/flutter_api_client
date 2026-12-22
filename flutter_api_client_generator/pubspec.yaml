@@ -1,6 +1,6 @@
 name: flutter_api_client_generator
 description: "build_runner builders for flutter_api_client: the @ApiSpecEntry glue the gen CLI reads, and a smoke-test scaffold for the spec."
-version: 2.0.0-dev.2
+version: 2.0.0-dev.3
 homepage: https://github.com/dhirajnikam/flutter_api_client
 repository: https://github.com/dhirajnikam/flutter_api_client/tree/main/flutter_api_client_generator
 issue_tracker: https://github.com/dhirajnikam/flutter_api_client/issues

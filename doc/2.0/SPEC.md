@@ -13,7 +13,6 @@ This is the destination of the map, issue #25 (Map: flutter_api_client 2.0.0). E
 
 - **GraphQL, WebSocket and the spec/codegen tooling.** Only their already-deprecated symbols are removed.
 - **New capabilities:** server-sent events, resumable uploads, telemetry and retry budgets.
-- **Switching `hive` → `hive_ce`.** It changes public constructor types (`Box<String>`), and nothing in the 2.0 work needs it.
 - **Moving the example to `material_ui`.** `material.dart` is only deprecated on 3.50, and `AGENTS.md` keeps the example on it to stay compatible with older SDKs.
 
 ## Breaking changes
@@ -166,6 +165,7 @@ This is the destination of the map, issue #25 (Map: flutter_api_client 2.0.0). E
 ## Release sequencing
 
 - **1.x maintenance branch:** cut from `v1.12.0` only when a 1.x fix is needed. It was cut for 1.12.1 (the honest SDK floor).
+- `hive` → `hive_ce` was out of scope because it changes public constructor types (`Box<String>`) and nothing needed it. 2.0.0-dev.3 makes the switch: `hive` imports `dart:html`, so the package could not be WASM-ready (10 of pub.dev's 160 points).
 - The plan said no pre-release; 2.0.0-dev.1 went out on 2026-12-02 instead, and 2.0.0-dev.2 carries the builder split below.
 - Release 2.0.0 when every cell of the CI matrix is green. The release has a CHANGELOG entry that points to `MIGRATION.md`.
 

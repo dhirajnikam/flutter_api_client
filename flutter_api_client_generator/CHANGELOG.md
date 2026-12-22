@@ -1,3 +1,7 @@
+## 2.0.0-dev.3
+
+No changes. Released together with `flutter_api_client` 2.0.0-dev.3.
+
 ## 2.0.0-dev.2
 
 Pre-release, for `flutter_api_client` 2.0.0-dev.2. Opt in with

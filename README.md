@@ -51,7 +51,7 @@ a Markdown API reference, and a backend implementation guide.
 
 ```yaml
 dependencies:
-  flutter_api_client: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 ```
 
 That is all the runtime client needs.
@@ -68,7 +68,7 @@ so it cannot share an app with `hive_generator` 2.x.
 ```yaml
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client_generator: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 ```
 
 ```dart
@@ -229,7 +229,7 @@ flutter test --concurrency=8
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_api_client: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 ```
 
 ```bash
@@ -237,7 +237,7 @@ flutter pub get
 ```
 
 **Runtime dependencies:** see `pubspec.yaml` — [`http`](https://pub.dev/packages/http),
-[`hive`](https://pub.dev/packages/hive), [`crypto`](https://pub.dev/packages/crypto)
+[`hive_ce`](https://pub.dev/packages/hive_ce), [`crypto`](https://pub.dev/packages/crypto)
 and [`web_socket_channel`](https://pub.dev/packages/web_socket_channel) for the
 client, plus `args` for the `gen` CLI. The build_runner builders, with `build`
 and `source_gen`, are in the `flutter_api_client_generator` dev dependency.
@@ -859,9 +859,12 @@ await client.get('config',
     options: RequestOptions(cachePolicy: CachePolicy.cacheOnly()));
 ```
 
-**Persistent store (offline reads):**
+**Persistent store (offline reads):** add [`hive_ce`](https://pub.dev/packages/hive_ce)
+to your own `pubspec.yaml` to open the box.
 
 ```dart
+import 'package:hive_ce/hive_ce.dart';
+
 final box = await Hive.openBox<String>('http_cache');
 
 CacheInterceptor(
@@ -960,6 +963,8 @@ while the device is offline and stores them for later replay. It goes in the
 `offlineQueue` slot; `ApiClient.offlineQueue` returns it.
 
 ```dart
+import 'package:hive_ce/hive_ce.dart';
+
 final box = await Hive.openBox<String>('offline_queue');
 
 final client = ApiClient(ApiClientConfig(

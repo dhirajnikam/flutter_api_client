@@ -19,11 +19,11 @@ Both builders apply automatically to the package that depends on this one; no
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_api_client: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client_generator: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 ```
 
 Needs `flutter_api_client` 2.0.0-dev.2 or later: next to an older client the

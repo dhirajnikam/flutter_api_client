@@ -12,13 +12,15 @@ and finishes the offline outbox. The full list is in the
 
 If you use `@ApiSpecEntry` with build_runner, also see
 [The builders moved to `flutter_api_client_generator`](#the-builders-moved-to-flutter_api_client_generator).
+If you use `HiveCacheStore` or `HiveOfflineQueueStore`, also see
+[`hive` → `hive_ce`](#hive--hive_ce).
 
 2.0 needs Dart 3.12 / Flutter 3.44.5 or later (`sdk: ^3.12.0`,
 `flutter: ">=3.44.5"`).
 
 ## 1. Run `dart fix`
 
-Bump the dependency to `flutter_api_client: ^2.0.0-dev.2` (`^2.0.0` once
+Bump the dependency to `flutter_api_client: ^2.0.0-dev.3` (`^2.0.0` once
 2.0.0 is out), run `flutter pub get`, then:
 
 ```sh
@@ -222,7 +224,7 @@ Add the generator as a dev dependency. Its builders apply automatically:
 # pubspec.yaml
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0-dev.2 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client_generator: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
 ```
 
 Without it, build_runner writes nothing, the `part '….g.dart'` file goes
@@ -249,6 +251,28 @@ targets:
       flutter_api_client_generator|api_spec_test_builder:
         enabled: false
 ```
+
+### `hive` → `hive_ce`
+
+`HiveCacheStore` and `HiveOfflineQueueStore` now take a `Box<String>` from
+[`hive_ce`](https://pub.dev/packages/hive_ce), the maintained continuation of
+Hive 2. `hive` imports `dart:html`, which kept the whole package from compiling
+to WASM. If you use either store, change the dependency and the import:
+
+```yaml
+dependencies:
+  hive_ce: ^2.20.1 # was hive: ^2.2.3
+  # hive_ce_flutter replaces hive_flutter, if you use it
+```
+
+```dart
+import 'package:hive_ce/hive_ce.dart'; // was package:hive/hive.dart
+```
+
+`dart fix` can't do this: the type belongs to another package. The rest of the
+API (`Hive.init`, `Hive.openBox`) keeps its names, and a box file written by
+`hive` 2.2.3 opens as it is, so queued requests and cached responses survive
+the update. Don't open the same box with both packages at once.
 
 ### Offline: `OfflineMutations`, `OfflineSyncManager`, `ApiClient.offlineQueue`
 
