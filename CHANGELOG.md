@@ -1,6 +1,6 @@
 ## 1.12.2
 
-**Release Date**: unreleased  
+**Release Date**: 2026-12-22  
 **Type**: Patch Release (formatting)  
 **Breaking Changes**: None.
 
