@@ -290,8 +290,9 @@ class WebSocketClient<T> {
   /// afterwards.
   Future<void> dispose() async {
     if (_disposed) return;
-    await close();
+    // First, so a `states` listener that reconnects on close cannot.
     _disposed = true;
+    await close();
     await Future.wait([
       _messages.close(),
       _states.close(),

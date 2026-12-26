@@ -76,6 +76,7 @@ String _yamlString(String s) {
   final needsQuoting =
       _yamlSpecial.hasMatch(s) ||
       s.startsWith(' ') ||
+      s.startsWith(',') ||
       s.endsWith(' ') ||
       s.contains('\\') ||
       s.contains('"') ||

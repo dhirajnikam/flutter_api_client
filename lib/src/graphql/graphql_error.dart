@@ -21,14 +21,23 @@ class GraphQLError {
 
   /// Parses one entry of a GraphQL response `errors` array. Falls back to a
   /// generic message when the `message` field is missing.
-  factory GraphQLError.fromJson(Map<String, Object?> json) => GraphQLError(
-    message: json['message']?.toString() ?? 'Unknown GraphQL error',
-    path: json['path'] is List ? (json['path'] as List).cast<Object>() : null,
-    locations: (json['locations'] as List?)
-        ?.cast<Map<String, Object?>>()
-        .toList(),
-    extensions: (json['extensions'] as Map?)?.cast<String, Object?>(),
-  );
+  factory GraphQLError.fromJson(Map<String, Object?> json) {
+    // Servers get the optional members wrong; a bad one is dropped, not thrown.
+    final path = json['path'];
+    final locations = json['locations'];
+    final extensions = json['extensions'];
+    return GraphQLError(
+      message: json['message']?.toString() ?? 'Unknown GraphQL error',
+      path: path is List ? path.whereType<Object>().toList() : null,
+      locations: locations is List
+          ? locations
+                .whereType<Map>()
+                .map((m) => m.cast<String, Object?>())
+                .toList()
+          : null,
+      extensions: extensions is Map ? extensions.cast<String, Object?>() : null,
+    );
+  }
 
   @override
   String toString() =>
