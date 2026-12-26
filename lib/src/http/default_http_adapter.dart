@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../core/api_exception.dart';
+import 'credential_header.dart';
 import 'http_adapter.dart';
 
 /// Default adapter built on `package:http`.
@@ -145,6 +146,8 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
             ..addError(error)
             ..close();
         }
+        // `done` never fires on a stream nobody listened to.
+        cleanup();
       }
 
       sub = streamed.stream.listen(
@@ -218,9 +221,99 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
     _checkRequestSize(httpRequest, request.maxRequestBodyBytes);
     _reportSendProgress(httpRequest, request.onSendProgress);
     request.cancelToken?.throwIfCancelled();
-    final streamed = await client.send(httpRequest).timeout(request.timeout);
+    // `package:http` already drops `Authorization` across origins; a custom
+    // credential header is ours to drop, so follow those redirects by hand.
+    final credential = credentialHeaderOf[request];
+    final manual =
+        credential != null &&
+        credential.toLowerCase() != 'authorization' &&
+        httpRequest.headers.containsKey(credential);
+    if (manual) httpRequest.followRedirects = false;
+    var streamed = await _abortable(client.send(httpRequest), request);
+    if (manual) {
+      streamed = await _followRedirects(
+        client,
+        httpRequest,
+        streamed,
+        request,
+        credential,
+      );
+    }
     request.cancelToken?.throwIfCancelled();
     return streamed;
+  }
+
+  /// Completes with [sent], or earlier with the cancel error: nothing else can
+  /// interrupt a send on a shared client, or before the headers arrive.
+  Future<http.StreamedResponse> _abortable(
+    Future<http.StreamedResponse> sent,
+    AdapterRequest request,
+  ) async {
+    final token = request.cancelToken;
+    if (token == null) return sent.timeout(request.timeout);
+    final cancelled = Completer<http.StreamedResponse>();
+    final remove = token.addListener((err) => cancelled.completeError(err));
+    // A response that loses the race still has to be released.
+    unawaited(
+      sent.then<void>((late) {
+        if (token.isCancelled) late.stream.listen(null).cancel();
+      }, onError: (Object _) {}),
+    );
+    try {
+      return await Future.any([
+        sent,
+        cancelled.future,
+      ]).timeout(request.timeout);
+    } finally {
+      remove();
+    }
+  }
+
+  /// Follows redirects the way `dart:io` does (GET and HEAD, plus POST on 303),
+  /// without [credential] once the chain has left the first origin.
+  Future<http.StreamedResponse> _followRedirects(
+    http.Client client,
+    http.BaseRequest first,
+    http.StreamedResponse response,
+    AdapterRequest request,
+    String credential,
+  ) async {
+    var streamed = response;
+    var url = first.url;
+    var method = first.method;
+    final headers = Map<String, String>.of(first.headers);
+    for (var hop = 0; ; hop++) {
+      final status = streamed.statusCode;
+      final location = streamed.headers['location'];
+      final follows = (method == 'GET' || method == 'HEAD')
+          ? const {301, 302, 303, 307, 308}.contains(status)
+          : method == 'POST' && status == 303;
+      if (!follows || location == null) return streamed;
+      await streamed.stream.listen(null).cancel();
+      if (hop == first.maxRedirects) {
+        throw const NetworkError('Redirect limit exceeded');
+      }
+      final next = url.resolve(location);
+      if (next.scheme != url.scheme ||
+          next.host != url.host ||
+          next.port != url.port) {
+        headers.removeWhere((k, _) {
+          final name = k.toLowerCase();
+          return name == credential.toLowerCase() ||
+              name == 'authorization' ||
+              name == 'cookie';
+        });
+      }
+      if (method == 'POST') {
+        method = 'GET';
+        headers.removeWhere((k, _) => k.toLowerCase().startsWith('content-'));
+      }
+      url = next;
+      final hopRequest = http.Request(method, url)
+        ..followRedirects = false
+        ..headers.addAll(headers);
+      streamed = await _abortable(client.send(hopRequest), request);
+    }
   }
 
   ApiException _asApiException(
