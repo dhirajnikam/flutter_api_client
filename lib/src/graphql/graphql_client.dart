@@ -216,12 +216,17 @@ class GraphQLClient {
       }
     }
 
-    final extensions = (body['extensions'] as Map?)?.cast<String, Object?>();
+    final rawExtensions = body['extensions'];
+    final extensions = rawExtensions is Map
+        ? rawExtensions.cast<String, Object?>()
+        : null;
     return GraphQLResponse<T>(
       statusCode: statusCode,
       data: data,
       errors: errors,
       isSuccess: raw.isSuccess && errors.isEmpty,
+      // A non-2xx body with no `errors` would otherwise say nothing at all.
+      networkError: !raw.isSuccess && errors.isEmpty ? raw.error : null,
       extensions: extensions,
     );
   }

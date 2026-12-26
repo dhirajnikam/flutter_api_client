@@ -145,7 +145,11 @@ class SpecMockAdapter implements HttpAdapter {
   }
 
   String _stripBase(String path) {
-    final basePath = Uri.parse(spec.baseUrl).path;
+    var basePath = Uri.parse(spec.baseUrl).path;
+    // Keep the leading slash of what follows: `/v1/` strips like `/v1`.
+    if (basePath.endsWith('/')) {
+      basePath = basePath.substring(0, basePath.length - 1);
+    }
     if (basePath.isNotEmpty && path.startsWith(basePath)) {
       return path.substring(basePath.length);
     }

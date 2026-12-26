@@ -65,7 +65,7 @@ class EndpointSpec {
   /// recompiling a fixed regex on every probe is overhead the problem does not
   /// require.
   RegExp get pathPattern => _pathPattern ??= RegExp(
-    '^${path.replaceAllMapped(pathPlaceholder, (_) => r'([^/]+)')}\$',
+    '^${path.splitMapJoin(pathPlaceholder, onMatch: (_) => r'([^/]+)', onNonMatch: RegExp.escape)}\$',
   );
   RegExp? _pathPattern;
 
