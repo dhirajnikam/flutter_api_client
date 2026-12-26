@@ -23,6 +23,9 @@ class CachedTokenStorage implements TokenStorage {
   bool _accessLoaded = false;
   bool _refreshLoaded = false;
 
+  /// Bumped by [clearCache].
+  int _generation = 0;
+
   /// Pending background delegate writes, chained so they land in call order
   /// and [clear] can wait them out.
   Future<void> _pendingWrites = Future<void>.value();
@@ -43,9 +46,13 @@ class CachedTokenStorage implements TokenStorage {
   @override
   Future<String?> getAccessToken() async {
     if (_accessLoaded) return _accessToken;
-    _accessToken = await _delegate.getAccessToken();
+    final generation = _generation;
+    final value = await _delegate.getAccessToken();
+    // A write or clear that landed during the read is newer than the read.
+    if (_accessLoaded) return _accessToken;
+    if (generation != _generation) return getAccessToken();
     _accessLoaded = true;
-    return _accessToken;
+    return _accessToken = value;
   }
 
   @override
@@ -58,9 +65,13 @@ class CachedTokenStorage implements TokenStorage {
   @override
   Future<String?> getRefreshToken() async {
     if (_refreshLoaded) return _refreshToken;
-    _refreshToken = await _delegate.getRefreshToken();
+    final generation = _generation;
+    final value = await _delegate.getRefreshToken();
+    // A write or clear that landed during the read is newer than the read.
+    if (_refreshLoaded) return _refreshToken;
+    if (generation != _generation) return getRefreshToken();
     _refreshLoaded = true;
-    return _refreshToken;
+    return _refreshToken = value;
   }
 
   @override
@@ -82,6 +93,7 @@ class CachedTokenStorage implements TokenStorage {
 
   /// Drops the in-memory cache. Next read will hit the delegate.
   void clearCache() {
+    _generation++;
     _accessToken = null;
     _refreshToken = null;
     _accessLoaded = false;

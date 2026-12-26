@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../auth/auth_interceptor.dart';
 import '../auth/token_storage.dart';
 import '../core/api_exception.dart';
@@ -6,6 +8,7 @@ import '../core/form_data.dart';
 import '../core/query.dart';
 import '../core/request_options.dart';
 import '../core/response_type.dart';
+import '../http/credential_header.dart';
 import '../http/default_http_adapter.dart';
 import '../http/http_adapter.dart';
 import '../http/http_stream_response.dart';
@@ -297,14 +300,36 @@ class ApiClient implements ApiClientInterface {
         headers: res.headers,
       );
     }
-    // The caller receives a Failure and never consumes the body, so an
-    // unbuffered `bodyStream` would otherwise leave its backing
-    // subscription (and the adapter's owned HTTP client) open forever.
-    // Drain it to drive the adapter's cleanup; body errors are swallowed
-    // because the failure is already represented by the HttpError.
-    await res.bodyStream?.drain<void>().catchError((_) {});
-    return _httpFailure(res);
+    // The caller receives a Failure and never consumes the body, so read it
+    // here: the error message is in it, and reading drives the adapter's
+    // cleanup.
+    return _httpFailure(
+      await _buffered(res, options?.timeout ?? _config.connectTimeout),
+    );
   });
+
+  /// [res] with its `bodyStream` read into `bodyBytes`, giving up after
+  /// [timeout] of silence or 1 MiB. What arrived by then is kept.
+  Future<AdapterResponse> _buffered(
+    AdapterResponse res,
+    Duration timeout,
+  ) async {
+    final body = res.bodyStream;
+    if (body == null) return res;
+    final bytes = BytesBuilder();
+    try {
+      await for (final chunk in body.timeout(timeout)) {
+        bytes.add(chunk);
+        if (bytes.length > 1 << 20) break;
+      }
+    } catch (_) {}
+    return AdapterResponse(
+      statusCode: res.statusCode,
+      headers: res.headers,
+      bodyBytes: bytes.takeBytes(),
+      reasonPhrase: res.reasonPhrase,
+    );
+  }
 
   /// Turns anything thrown while sending into a [Failure], so no request
   /// method ever throws.
@@ -371,7 +396,7 @@ class ApiClient implements ApiClientInterface {
 
   AdapterRequest _adapterRequest(InterceptedRequest req) {
     final payload = _buildPayload(req.data, isMultipart: req.isMultipart);
-    return AdapterRequest(
+    final request = AdapterRequest(
       method: req.method,
       url: buildUri(
         baseUrl: req.options.baseUrlOverride ?? _config.baseUrl,
@@ -390,6 +415,9 @@ class ApiClient implements ApiClientInterface {
       maxRequestBodyBytes: req.options.maxRequestBodyBytes,
       maxResponseBodyBytes: req.options.maxResponseBodyBytes,
     );
+    final credential = req.extra[credentialHeaderKey];
+    if (credential is String) credentialHeaderOf[request] = credential;
+    return request;
   }
 
   RequestOptions _resolveOptions(RequestOptions? options, bool includeToken) {
@@ -456,8 +484,9 @@ class ApiClient implements ApiClientInterface {
       if (data is FormData) {
         return (formData: data, body: null);
       }
-      if (data is Map<String, dynamic>) {
-        return (formData: FormData.fromMap(data), body: null);
+      if (data is Map) {
+        final map = data.map((k, v) => MapEntry('$k', v));
+        return (formData: FormData.fromMap(map), body: null);
       }
       return (formData: null, body: null);
     }
