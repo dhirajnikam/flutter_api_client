@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../core/api_exception.dart';
+import '../../core/error_classification.dart';
 import '../../http/http_adapter.dart';
 import '../interceptor.dart';
 import '../request_identity.dart';
@@ -36,6 +37,9 @@ class DedupInterceptor extends Interceptor {
     final key = requestIdentityKey(req);
     final existing = _inFlight[key];
     if (existing != null) {
+      // A follower sends nothing, so its copy of the leader's outcome must not
+      // count against the circuit or be retried. Proceeding alone resets this.
+      req.extra[sendStateKey] = SendState.neverSent;
       final ownToken = req.options.cancelToken;
       try {
         var wait = existing.future.timeout(waitTimeout);

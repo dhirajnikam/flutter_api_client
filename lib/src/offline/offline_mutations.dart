@@ -1,5 +1,6 @@
 import '../client/api_client.dart';
 import '../core/error_classification.dart';
+import '../core/api_exception.dart';
 import '../core/api_result.dart';
 import '../core/request_options.dart';
 import '../interceptors/offline_queue/offline_queue.dart';
@@ -106,6 +107,8 @@ class OfflineMutations {
     // Rejected by the server (replaying would not help), or not queued
     // (multipart, or the store failed) so it will never sync: undo it now.
     final error = (result as Failure<T>).error;
+    // The server accepted the write and only its reply was unreadable.
+    if (error is ParseError) return result;
     if ((!error.isTransient || tag.queuedId == null) && rollback != null) {
       await rollback();
     }

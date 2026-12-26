@@ -148,6 +148,9 @@ class CircuitBreakerInterceptor extends Interceptor {
     // A response the cache served locally (a hit, or the synthetic 504 of a
     // cacheOnly miss) says nothing about the origin.
     if (isCacheFabricated(res)) return ResolveResult(res);
+    if (req.extra[sendStateKey] == SendState.neverSent) {
+      return ResolveResult(res);
+    }
     // 5xx counts as a failure (the origin is unhealthy); anything else —
     // including 4xx — proves the origin is up and resets the circuit.
     _record(req, failure: res.statusCode >= 500);

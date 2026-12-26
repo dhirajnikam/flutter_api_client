@@ -188,8 +188,10 @@ class OfflineQueueReplayer {
       ApiException? error;
       try {
         final result = await _send(request);
-        isSuccess = result.isSuccess;
         error = result.error;
+        // Only a success status is ever decoded, so a ParseError means the
+        // server took the write; dead-lettering it would undo a done deed.
+        isSuccess = result.isSuccess || error is ParseError;
         transient = error?.isTransient ?? false;
       } catch (e) {
         // _send threw outside the ApiResult contract (e.g. an interceptor or
@@ -278,7 +280,7 @@ class OfflineQueueReplayer {
   Future<ApiResult<dynamic>> _send(QueuedRequest r) => client.request<dynamic>(
     r.method,
     r.endpoint,
-    data: sendableBody(r.method, r.body),
+    data: r.method.toUpperCase() == 'GET' ? null : r.body,
     options: ownedByOutbox(
       RequestOptions(
         headers: r.headers,
