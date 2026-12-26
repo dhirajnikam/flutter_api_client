@@ -39,7 +39,10 @@ String requestIdentityKey(InterceptedRequest req) {
     entries.add(_HeaderLine(lower, value));
   }
 
-  final prefix = '${req.method.toUpperCase()} $url';
+  var prefix = '${req.method.toUpperCase()} $url';
+  // Two QUERYs differ only by body. Digest only: keys are persisted.
+  final data = req.data;
+  if (data != null) prefix = '$prefix\n\nbody:${_bodyDigest(data)}';
   if (entries.isEmpty) return prefix;
 
   entries.sort((a, b) => a.lowerKey.compareTo(b.lowerKey));
@@ -53,6 +56,15 @@ String requestIdentityKey(InterceptedRequest req) {
       ..write(entry.value);
   }
   return buffer.toString();
+}
+
+String _bodyDigest(Object data) {
+  try {
+    return '${sha256.convert(utf8.encode(jsonEncode(data)))}';
+  } catch (_) {
+    // No stable form: never share it with another request.
+    return 'instance-${identityHashCode(data)}';
+  }
 }
 
 class _HeaderLine {

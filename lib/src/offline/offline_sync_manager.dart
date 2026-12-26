@@ -97,7 +97,7 @@ class OfflineSyncManager {
         if (_disposed) return;
         _online = online;
         if (online) {
-          _runPass();
+          _runInBackground();
         } else {
           _retryTimer?.cancel();
           _retryTimer = null;
@@ -106,7 +106,7 @@ class OfflineSyncManager {
     }
     if (replayOnStart) {
       _online = true;
-      _runPass();
+      _runInBackground();
     }
   }
 
@@ -139,14 +139,23 @@ class OfflineSyncManager {
     if (_disposed) return (report, false);
     // Uploads went back into the queue, or the fetch sequence did not finish:
     // try again later, as long as we still believe we're online.
-    if ((report.reEnqueued > 0 || !fetched) && _online) {
-      _retryTimer?.cancel();
-      _retryTimer = Timer(retryDelay, () {
-        _retryTimer = null;
-        if (!_disposed && _online) _runPass();
-      });
-    }
+    if (report.reEnqueued > 0 || !fetched) _scheduleRetry();
     return (report, fetched && report.reEnqueued == 0);
+  }
+
+  // A pass nobody awaits: a throwing rollback, `onOutcome` or store must not
+  // become an unhandled error. `syncNow` and `runOnce` still throw it.
+  void _runInBackground() {
+    _runPass().then((_) {}, onError: (Object _) => _scheduleRetry());
+  }
+
+  void _scheduleRetry() {
+    if (_disposed || !_online) return;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(retryDelay, () {
+      _retryTimer = null;
+      if (!_disposed && _online) _runInBackground();
+    });
   }
 
   /// Runs [fetchSteps] in order. Returns `false` when the sequence did not
