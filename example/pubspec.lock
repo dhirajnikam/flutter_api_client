@@ -220,14 +220,14 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "2.0.0-dev.3"
+    version: "2.0.0-dev.4"
   flutter_api_client_generator:
     dependency: "direct dev"
     description:
       path: "../flutter_api_client_generator"
       relative: true
     source: path
-    version: "2.0.0-dev.3"
+    version: "2.0.0-dev.4"
   flutter_test:
     dependency: "direct dev"
     description: flutter
