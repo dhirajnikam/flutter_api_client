@@ -8,7 +8,7 @@ a Markdown API reference, and a backend implementation guide.
 
 [![pub package](https://img.shields.io/pub/v/flutter_api_client.svg)](https://pub.dev/packages/flutter_api_client)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-612%20passing-brightgreen)](#test-suite)
+[![Tests](https://img.shields.io/badge/tests-636%20passing-brightgreen)](#test-suite)
 
 ---
 
@@ -51,7 +51,7 @@ a Markdown API reference, and a backend implementation guide.
 
 ```yaml
 dependencies:
-  flutter_api_client: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client: ^2.0.0-dev.4 # ^2.0.0 once 2.0.0 is out
 ```
 
 That is all the runtime client needs.
@@ -68,7 +68,7 @@ so it cannot share an app with `hive_generator` 2.x; `hive_ce_generator` works.
 ```yaml
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client_generator: ^2.0.0-dev.4 # ^2.0.0 once 2.0.0 is out
 ```
 
 ```dart
@@ -229,7 +229,7 @@ flutter test --concurrency=8
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_api_client: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client: ^2.0.0-dev.4 # ^2.0.0 once 2.0.0 is out
 ```
 
 ```bash

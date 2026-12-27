@@ -1,3 +1,7 @@
+## 2.0.0-dev.4
+
+No changes. Released together with `flutter_api_client` 2.0.0-dev.4.
+
 ## 2.0.0-dev.3
 
 No changes. Released together with `flutter_api_client` 2.0.0-dev.3.

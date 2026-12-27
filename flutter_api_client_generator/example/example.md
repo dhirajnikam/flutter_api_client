@@ -3,11 +3,11 @@
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_api_client: ^2.0.0-dev.3
+  flutter_api_client: ^2.0.0-dev.4
 
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0-dev.3
+  flutter_api_client_generator: ^2.0.0-dev.4
 ```
 
 ```dart

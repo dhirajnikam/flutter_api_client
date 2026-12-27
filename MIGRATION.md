@@ -20,7 +20,7 @@ If you use `HiveCacheStore` or `HiveOfflineQueueStore`, also see
 
 ## 1. Run `dart fix`
 
-Bump the dependency to `flutter_api_client: ^2.0.0-dev.3` (`^2.0.0` once
+Bump the dependency to `flutter_api_client: ^2.0.0-dev.4` (`^2.0.0` once
 2.0.0 is out), run `flutter pub get`, then:
 
 ```sh
@@ -224,7 +224,7 @@ Add the generator as a dev dependency. Its builders apply automatically:
 # pubspec.yaml
 dev_dependencies:
   build_runner: ^2.15.0
-  flutter_api_client_generator: ^2.0.0-dev.3 # ^2.0.0 once 2.0.0 is out
+  flutter_api_client_generator: ^2.0.0-dev.4 # ^2.0.0 once 2.0.0 is out
 ```
 
 Without it, build_runner writes nothing, the `part '….g.dart'` file goes
