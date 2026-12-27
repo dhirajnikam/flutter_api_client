@@ -1,3 +1,46 @@
+## 1.12.3
+
+**Release Date**: 2026-12-27  
+**Type**: Patch Release (bug and security fixes)  
+**Breaking Changes**: None.
+
+### Security
+
+* A custom `authHeaderName` header is no longer sent along a redirect to
+  another host, port or scheme. `Authorization` already was not. This includes
+  `http` to `https` on the same host, so use an `https` base URL. On web the
+  browser follows redirects itself and this does not apply.
+
+### Fixed
+
+* A multipart upload answered 401 returns that 401 after refreshing the token,
+  instead of failing as a `NetworkError` while trying to reread the file.
+* A refresh callback that calls the same client and gets a 401 no longer hangs.
+* `CachedTokenStorage` no longer brings back a token when a logout lands during
+  the first read.
+* A failed `stream()` call reports the server's error message, and cancelling
+  works while it waits for the headers.
+* `isMultipart: true` with a `Map` that is not `Map<String, dynamic>` sends its
+  fields.
+* A replayed write answered with a non-JSON 2xx counts as delivered instead of
+  being dead-lettered and rolled back. An HTML page is still dead-lettered.
+* A queued `client.request('DELETE', data: ...)` is replayed with its body.
+* The cache and dedup key includes the request body, so two `QUERY` requests no
+  longer share a response. Cached entries of requests with a body are fetched
+  again once.
+* Requests joined by dedup count once for the circuit breaker.
+* Cancelling ends a retry backoff at once.
+* A throwing rollback, `onOutcome` or store during a background sync pass is no
+  longer an unhandled error; the pass is retried.
+* A GraphQL 4xx/5xx without `errors` sets `networkError`, and a malformed error
+  envelope no longer throws.
+* `SpecMockAdapter` matches paths containing `$`, `+` or brackets, and a
+  `baseUrl` ending in `/`.
+* Generated tests send a body that satisfies the request schema, and
+  `openapi.yaml` quotes strings that start with a comma.
+* `WebSocketClient.dispose()` cannot leave a connection reopened by a `states`
+  listener.
+
 ## 1.12.2
 
 **Release Date**: 2026-12-22  
