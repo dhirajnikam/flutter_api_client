@@ -30,6 +30,8 @@
   again once.
 * Requests joined by dedup count once for the circuit breaker, and an open
   circuit is no longer retried with backoff.
+* A request that joined another through dedup no longer retries the shared 5xx
+  response again.
 * Cancelling ends a retry backoff at once.
 * A throwing rollback, `onOutcome` or store during a background sync pass is no
   longer an unhandled error; the pass is retried.
