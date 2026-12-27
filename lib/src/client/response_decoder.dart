@@ -1,3 +1,4 @@
+import '../core/headers.dart';
 import '../core/api_exception.dart';
 import '../core/api_result.dart';
 import '../core/response_type.dart';
@@ -79,7 +80,7 @@ class ResponseDecoder {
       );
     } on ApiException catch (e) {
       var error = e;
-      final contentType = res.headers['content-type'] ?? '';
+      final contentType = headerValue(res.headers, 'content-type') ?? '';
       if (e is ParseError && contentType.contains('text/html')) {
         // A fresh instance: the marker must not stick to a const one.
         error = ParseError(e.message, cause: e.cause, stackTrace: e.stackTrace);

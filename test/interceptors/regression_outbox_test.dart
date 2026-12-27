@@ -207,6 +207,25 @@ void main() {
     },
   );
 
+  test('mutate answered with an HTML page is rolled back', () async {
+    final mock = MockAdapter()
+      ..onRequest(
+        'POST',
+        RegExp('/w'),
+        (_) async => AdapterResponse(
+          statusCode: 200,
+          headers: const {'Content-Type': 'text/html'},
+          bodyBytes: Uint8List.fromList(utf8.encode('<html></html>')),
+        ),
+      );
+    var rolledBack = false;
+    await OfflineMutations(
+      client: client(mock),
+      store: InMemoryOfflineQueueStore(),
+    ).mutate('POST', 'w', {}, rollback: () async => rolledBack = true);
+    expect(rolledBack, isTrue);
+  });
+
   test('cancel ends a retry backoff', () async {
     final mock = MockAdapter()
       ..onRequest('GET', RegExp('/x'), (_) async => res(500, '{}'));

@@ -1,5 +1,6 @@
 import '../client/api_client.dart';
 import '../core/error_classification.dart';
+import '../client/response_decoder.dart';
 import '../core/api_exception.dart';
 import '../core/api_result.dart';
 import '../core/request_options.dart';
@@ -98,7 +99,7 @@ class OfflineMutations {
 
     final error = (result as Failure<T>).error;
     // The server accepted the write and only its reply was unreadable.
-    if (error is ParseError) return result;
+    if (error is ParseError && htmlReplies[error] == null) return result;
     if (!error.isTransient) {
       // The server was reached and rejected the write; replaying would not help,
       // so undo the optimistic change immediately.
