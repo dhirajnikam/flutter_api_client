@@ -8,7 +8,7 @@ a Markdown API reference, and a backend implementation guide.
 
 [![pub package](https://img.shields.io/pub/v/flutter_api_client.svg)](https://pub.dev/packages/flutter_api_client)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-593%20passing-brightgreen)](#test-suite)
+[![Tests](https://img.shields.io/badge/tests-595%20passing-brightgreen)](#test-suite)
 
 ---
 
