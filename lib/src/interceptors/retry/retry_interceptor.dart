@@ -37,10 +37,7 @@ class RetryInterceptor extends Interceptor {
   ) async {
     final policy = _policyFor(req);
     final (:attempt, :mayHaveSent) = _state(req);
-    // An open circuit (or a shared dedup failure) sent nothing: retrying it
-    // only delays the answer.
-    if (req.extra[sendStateKey] != SendState.neverSent &&
-        policy.shouldRetryError(error, attempt, method: req.method)) {
+    if (policy.shouldRetryError(error, attempt, method: req.method)) {
       await _backOff(req, policy.delayFor(attempt, null));
       return ProceedResult(
         _nextAttempt(

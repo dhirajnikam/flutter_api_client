@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../client/api_client.dart';
+import '../client/response_decoder.dart';
 import '../core/api_exception.dart';
 import '../core/error_classification.dart';
 import '../core/api_result.dart';
@@ -218,7 +219,10 @@ class OfflineQueueReplayer {
         error = result.error;
         // Only a success status is ever decoded, so a ParseError means the
         // server took the write; dead-lettering it would undo a done deed.
-        isSuccess = result.isSuccess || error is ParseError;
+        // Except an HTML page, which did not come from the API.
+        isSuccess =
+            result.isSuccess ||
+            (error is ParseError && htmlReplies[error] == null);
         transient = error?.isTransient ?? false;
       } catch (e) {
         // _send threw outside the ApiResult contract (e.g. an interceptor or

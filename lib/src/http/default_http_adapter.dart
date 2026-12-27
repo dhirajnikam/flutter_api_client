@@ -224,7 +224,10 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
     // `package:http` already drops `Authorization` across origins; a custom
     // credential header is ours to drop, so follow those redirects by hand.
     final credential = credentialHeaderOf[request];
+    // Not on web: the browser follows redirects itself, and `package:http`
+    // turns `followRedirects = false` into a failed fetch there.
     final manual =
+        !const bool.fromEnvironment('dart.library.js_interop') &&
         credential != null &&
         credential.toLowerCase() != 'authorization' &&
         httpRequest.headers.containsKey(credential);

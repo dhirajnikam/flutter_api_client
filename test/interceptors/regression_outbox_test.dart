@@ -151,33 +151,61 @@ void main() {
     expect(errors, isEmpty);
   });
 
-  test('an open circuit is not retried with backoff', () async {
-    var backoffs = 0;
+  test('retry before dedup: followers recover on their own', () async {
+    var hits = 0;
     final mock = MockAdapter()
-      ..onRequest('GET', RegExp('/x'), (_) async => res(500, '{}'));
+      ..onRequest('GET', RegExp('/x'), (_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        if (hits++ == 0) throw const NetworkError('down');
+        return res(200, '{}');
+      });
     final c = ApiClient(
       ApiClientConfig.test(
         baseUrl: 'https://a.test',
         adapter: mock,
         interceptors: [
-          CircuitBreakerInterceptor(failureThreshold: 1),
           RetryInterceptor(
             policy: RetryPolicy(
               useJitter: false,
-              backoff: (_) {
-                backoffs++;
-                return Duration.zero;
-              },
+              backoff: (_) => Duration.zero,
             ),
           ),
+          DedupInterceptor(),
         ],
       ),
     );
-    await c.get('x');
-    backoffs = 0;
-    await c.get('x');
-    expect(backoffs, 0);
+    final all = await Future.wait([c.get('x'), c.get('x'), c.get('x')]);
+    expect(all.every((r) => r.isSuccess), isTrue);
   });
+
+  test(
+    'a replayed write answered with an HTML page is dead-lettered',
+    () async {
+      var offline = true;
+      final mock = MockAdapter()
+        ..onRequest('POST', RegExp('/w'), (_) async {
+          if (offline) throw const NetworkError('down');
+          return AdapterResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'text/html; charset=utf-8'},
+            bodyBytes: Uint8List.fromList(utf8.encode('<html></html>')),
+          );
+        });
+      final queue = InMemoryOfflineQueueStore();
+      final c = client(mock, queue: OfflineQueueInterceptor(store: queue));
+      await c.post('w', {});
+      offline = false;
+      var dead = 0;
+      await OfflineQueueReplayer(
+        store: queue,
+        client: c,
+        onOutcome: (_, o) {
+          if (o == ReplayOutcome.deadLettered) dead++;
+        },
+      ).replay();
+      expect(dead, 1);
+    },
+  );
 
   test('cancel ends a retry backoff', () async {
     final mock = MockAdapter()
