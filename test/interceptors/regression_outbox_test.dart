@@ -220,10 +220,7 @@ void main() {
       mock,
       dedup: DedupInterceptor(),
       retry: RetryInterceptor(
-        policy: RetryPolicy(
-          useJitter: false,
-          backoff: (_) => Duration.zero,
-        ),
+        policy: RetryPolicy(useJitter: false, backoff: (_) => Duration.zero),
       ),
     );
     await Future.wait([c.get('x'), c.get('x'), c.get('x')]);
