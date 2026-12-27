@@ -23,6 +23,10 @@ class RetryInterceptor extends Interceptor {
     // A cache-fabricated response (the 504 of a cacheOnly miss) is known
     // locally; backing off and retrying can never change it.
     if (isCacheFabricated(res)) return ResolveResult(res);
+    // Nor is a dedup follower's copy: its leader already did the retrying.
+    if (req.extra[sendStateKey] == SendState.neverSent) {
+      return ResolveResult(res);
+    }
     if (policy.shouldRetryResponse(res, attempt, method: req.method)) {
       await _backOff(req, policy.delayFor(attempt, res));
       return ProceedResult(_nextAttempt(req, attempt, mayHaveSent: true));

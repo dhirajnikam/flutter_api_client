@@ -180,6 +180,56 @@ void main() {
     expect(backoffs, 0);
   });
 
+  test(
+    'a replayed write answered with an HTML page is dead-lettered',
+    () async {
+      var offline = true;
+      final mock = MockAdapter()
+        ..onRequest('POST', RegExp('/w'), (_) async {
+          if (offline) throw const NetworkError('down');
+          return AdapterResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'text/html; charset=utf-8'},
+            bodyBytes: Uint8List.fromList(utf8.encode('<html></html>')),
+          );
+        });
+      final queue = InMemoryOfflineQueueStore();
+      final c = client(mock, queue: OfflineQueueInterceptor(store: queue));
+      await c.post('w', {});
+      offline = false;
+      var dead = 0;
+      await OfflineSyncManager(
+        client: c,
+        onOutcome: (_, o) {
+          if (o == ReplayOutcome.deadLettered) dead++;
+        },
+      ).syncNow();
+      expect(dead, 1);
+    },
+  );
+
+  test('followers do not retry a shared 503 again', () async {
+    var hits = 0;
+    final mock = MockAdapter()
+      ..onRequest('GET', RegExp('/x'), (_) async {
+        hits++;
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        return res(503, '{}');
+      });
+    final c = client(
+      mock,
+      dedup: DedupInterceptor(),
+      retry: RetryInterceptor(
+        policy: RetryPolicy(
+          useJitter: false,
+          backoff: (_) => Duration.zero,
+        ),
+      ),
+    );
+    await Future.wait([c.get('x'), c.get('x'), c.get('x')]);
+    expect(hits, 3);
+  });
+
   test('cancel ends a retry backoff', () async {
     final mock = MockAdapter()
       ..onRequest('GET', RegExp('/x'), (_) async => res(500, '{}'));

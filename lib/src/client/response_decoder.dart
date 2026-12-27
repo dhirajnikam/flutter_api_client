@@ -5,6 +5,10 @@ import '../core/serialization.dart';
 import '../http/http_adapter.dart';
 import '../interceptors/internal_headers.dart';
 
+/// Marks the [ParseError] of a success reply that was an HTML page: a captive
+/// portal or an app's fallback route, not the API accepting a request.
+final htmlReplies = Expando<bool>();
+
 /// True if [body] looks like HTML / plain text rather than JSON. Shared by
 /// `DefaultErrorMessageExtractor` and [ResponseDecoder], so a custom extractor
 /// cannot change how decode errors are worded.
@@ -78,7 +82,14 @@ class ResponseDecoder {
         fromCache: isServedFromCache(res),
       );
     } on ApiException catch (e) {
-      return Failure<T>(e, statusCode: res.statusCode);
+      var error = e;
+      final contentType = res.headers['content-type'] ?? '';
+      if (e is ParseError && contentType.contains('text/html')) {
+        // A fresh instance: the marker must not stick to a const one.
+        error = ParseError(e.message, cause: e.cause, stackTrace: e.stackTrace);
+        htmlReplies[error] = true;
+      }
+      return Failure<T>(error, statusCode: res.statusCode);
     }
   }
 
