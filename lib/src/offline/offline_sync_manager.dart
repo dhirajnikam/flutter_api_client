@@ -39,8 +39,8 @@ import 'offline_queue_replayer.dart';
 ///   whole pass is retried after [retryDelay] while [onlineStream] says the
 ///   device is online.
 ///
-/// All failure handling is per-request inside the replayer; this class never
-/// throws from stream events.
+/// Automatic passes report store and stream failures to [onError].
+/// Explicit calls to [syncNow] and [runOnce] propagate replay exceptions.
 class OfflineSyncManager {
   OfflineSyncManager({
     required this.replayer,
@@ -48,6 +48,7 @@ class OfflineSyncManager {
     this.retryDelay = const Duration(seconds: 30),
     this.replayOnStart = false,
     this.onReport,
+    this.onError,
     this.fetchSteps = const [],
   });
 
@@ -66,6 +67,9 @@ class OfflineSyncManager {
 
   /// Called with the report of every completed pass.
   final void Function(OfflineReplayReport report)? onReport;
+
+  /// Optional observer for connectivity and background replay errors.
+  final void Function(Object error, StackTrace stackTrace)? onError;
 
   /// Fetches to run, in list order, after every pass that leaves the queue
   /// empty (including a pass that had nothing to upload). Each step returns
@@ -97,16 +101,33 @@ class OfflineSyncManager {
         if (_disposed) return;
         _online = online;
         if (online) {
-          _runPass();
+          unawaited(_backgroundPass());
         } else {
           _retryTimer?.cancel();
           _retryTimer = null;
         }
-      });
+      }, onError: _notifyError);
     }
     if (replayOnStart) {
       _online = true;
-      _runPass();
+      unawaited(_backgroundPass());
+    }
+  }
+
+  Future<void> _backgroundPass() async {
+    try {
+      await _runPass();
+    } catch (error, stack) {
+      _notifyError(error, stack);
+    }
+  }
+
+  void _notifyError(Object error, StackTrace stack) {
+    if (_disposed) return;
+    try {
+      onError?.call(error, stack);
+    } catch (_) {
+      // An observer must not turn a handled error into an uncaught one.
     }
   }
 
@@ -143,7 +164,7 @@ class OfflineSyncManager {
       _retryTimer?.cancel();
       _retryTimer = Timer(retryDelay, () {
         _retryTimer = null;
-        if (!_disposed && _online) _runPass();
+        if (!_disposed && _online) unawaited(_backgroundPass());
       });
     }
     return (report, fetched && report.reEnqueued == 0);

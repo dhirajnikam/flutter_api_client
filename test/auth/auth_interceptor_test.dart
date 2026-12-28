@@ -145,10 +145,12 @@ void main() {
   });
 
   group('AuthInterceptor — concurrent 401 staleness guard', () {
-    test('does not refresh again when token already rotated', () async {
+    test('does not refresh again when token rotated within the same login',
+        () async {
       final storage = MemoryTokenStorage(accessToken: 'OLD');
       var refreshCalls = 0;
       final auth = AuthInterceptor(
+        sessionId: () => 'same-login',
         storage: storage,
         refresh: () async {
           refreshCalls++;

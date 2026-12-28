@@ -12,6 +12,7 @@ import '../http/http_stream_response.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/interceptor_chain.dart';
 import '../interceptors/internal_headers.dart';
+import '../interceptors/request_identity.dart';
 import '../interceptors/seeded_extra.dart';
 import 'response_handler.dart';
 import 'api_client_config.dart';
@@ -128,11 +129,37 @@ class ApiClient implements ApiClientInterface {
       AuthInterceptor(
         storage: storage,
         refresh: c.refreshToken,
+        sessionId: c.sessionId,
         authScheme: c.authScheme,
         headerName: c.authHeaderName,
       ),
     ];
   }
+
+  /// The trusted origin and path used by this client.
+  String get baseUrl => _config.baseUrl;
+
+  AuthInterceptor? get _auth =>
+      _chain.interceptors.whereType<AuthInterceptor>().firstOrNull;
+
+  String? Function()? get _sessionReader =>
+      _config.sessionId ?? _auth?.sessionId;
+
+  /// The non-secret login generation to bind to queued work.
+  String? get sessionId => _sessionReader?.call();
+
+  /// Configured credential header for storage and redaction policies.
+  String get authHeaderName => _auth?.headerName ?? _config.authHeaderName;
+
+  bool _sensitive(String name) =>
+      name.toLowerCase() == authHeaderName.toLowerCase() ||
+      credentialHeaders.contains(name.toLowerCase());
+
+  /// Whether requests may inherit credentials even without request headers.
+  bool get hasAuthentication =>
+      _auth != null ||
+      _config.extraHeaders.keys.any(_sensitive) ||
+      (_config.defaultHeaders?.keys.any(_sensitive) ?? false);
 
   /// The transport this client sends through.
   HttpAdapter get adapter => _adapter;
@@ -281,12 +308,7 @@ class ApiClient implements ApiClientInterface {
             headers: res.headers,
           );
         }
-        // The caller receives a Failure and never consumes the body, so an
-        // unbuffered `bodyStream` would otherwise leave its backing
-        // subscription (and the adapter's owned HTTP client) open forever.
-        // Drain it to drive the adapter's cleanup; body errors are swallowed
-        // because the failure is already represented by the HttpError.
-        await res.bodyStream?.drain<void>().catchError((_) {});
+        await discardBody(res);
         return _httpFailure(res);
       });
 
@@ -312,17 +334,49 @@ class ApiClient implements ApiClientInterface {
     bool isMultipart = false,
     required RequestOptions? options,
     required Transport transport,
+    String? refreshIdentity,
   }) {
     final resolvedOptions = _resolveOptions(options, includeToken);
+    final headers = _buildHeaders(resolvedOptions, isMultipart: isMultipart);
+    if ((headers.keys.any(_sensitive) ||
+            (resolvedOptions.includeToken && _auth != null)) &&
+        !_trustedOrigin(Uri.parse(resolvedOptions.baseUrlOverride!))) {
+      return Future.error(
+          const CancelError('Cross-origin credentials blocked'));
+    }
     return _chain.run(
       request: InterceptedRequest(
         method: method.toUpperCase(),
         endpoint: endpoint,
-        headers: _buildHeaders(resolvedOptions, isMultipart: isMultipart),
+        headers: headers,
         options: resolvedOptions,
         data: data,
         isMultipart: isMultipart,
-        extra: _seed(options),
+        extra: {
+          if (_sessionReader != null) ...{
+            sessionIdKey: sessionId,
+            sessionReaderKey: _sessionReader,
+          },
+          if (hasAuthentication) hasAuthenticationKey: true,
+          ...?_seed(options),
+          queryEncoderKey: _config.queryEncoder,
+          if (refreshIdentity != null)
+            refreshIdentityKey: refreshIdentity
+          else if (method.toUpperCase() == 'GET' &&
+              data == null &&
+              transport == _transport)
+            refreshCallbackKey: (String identity) async {
+              // Start with the caller's options, never an in-flight leader's
+              // scratch state or an already attached credential.
+              final response = await _run(method, endpoint,
+                  data: null,
+                  includeToken: includeToken,
+                  options: options,
+                  transport: transport,
+                  refreshIdentity: identity);
+              await discardBody(response);
+            },
+        },
       ),
       transport: transport,
     );
@@ -353,16 +407,35 @@ class ApiClient implements ApiClientInterface {
     );
   }
 
+  bool _trustedOrigin(Uri target) {
+    final base = Uri.parse(baseUrl);
+    return target.scheme == base.scheme &&
+        target.host == base.host &&
+        target.port == base.port &&
+        target.userInfo.isEmpty;
+  }
+
   AdapterRequest _adapterRequest(InterceptedRequest req) {
     final payload = _buildPayload(req.data, isMultipart: req.isMultipart);
+    final url = buildUri(
+      baseUrl: req.options.baseUrlOverride ?? _config.baseUrl,
+      endpoint: req.endpoint,
+      queryParameters: req.options.queryParameters,
+      encoder: _config.queryEncoder,
+    );
+    final sensitive = req.headers.keys
+        .any((name) => _sensitive(name) || isCredentialHeader(req, name));
+    if (sensitive && !_trustedOrigin(url)) {
+      throw const CancelError('Cross-origin credentials blocked');
+    }
+    if (req.extra.containsKey(sessionIdKey) &&
+        req.extra[sessionIdKey] != sessionId) {
+      throw const CancelError('Session changed before transport');
+    }
     return AdapterRequest(
       method: req.method,
-      url: buildUri(
-        baseUrl: req.options.baseUrlOverride ?? _config.baseUrl,
-        endpoint: req.endpoint,
-        queryParameters: req.options.queryParameters,
-        encoder: _config.queryEncoder,
-      ),
+      url: url,
+      followRedirects: !sensitive,
       headers: stripInternalHeaders(req.headers),
       body: payload.body,
       formData: payload.formData,

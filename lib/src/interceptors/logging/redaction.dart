@@ -61,14 +61,7 @@ String redactJsonBody(String body, Set<String> normalizedRedactKeys) {
 }
 
 /// Header names the loggers redact unless told otherwise.
-const Set<String> defaultRedactHeaders = {
-  'authorization',
-  'cookie',
-  'set-cookie',
-  'proxy-authorization',
-  'x-api-key',
-  'x-auth-token',
-};
+const Set<String> defaultRedactHeaders = credentialHeaders;
 
 /// JSON body keys the loggers redact unless told otherwise.
 const Set<String> defaultRedactBodyKeys = {
@@ -96,6 +89,37 @@ class Redactor {
 
   final Set<String> _headers;
   final Set<String> _bodyKeys;
+
+  /// Keep ordinary query parameters useful while hiding URL credentials.
+  String url(String raw) {
+    try {
+      final uri = Uri.parse(raw).removeFragment();
+      final params = Map<String, List<String>>.of(uri.queryParametersAll);
+      const credentials = {
+        'signature',
+        'sig',
+        'key',
+        'xamzsignature',
+        'idtoken'
+      };
+      for (final name in params.keys) {
+        final key = normalizeBodyKey(name);
+        if (_bodyKeys.contains(key) ||
+            _headers.contains(name.toLowerCase()) ||
+            credentials.contains(key)) {
+          params[name] = const ['<redacted>'];
+        }
+      }
+      return uri
+          .replace(
+              userInfo: '', queryParameters: params.isEmpty ? null : params)
+          .toString();
+    } on FormatException {
+      return '<invalid URL>';
+    } on ArgumentError {
+      return '<invalid URL>';
+    }
+  }
 
   /// The value to print for header [name].
   String header(String name, String value) =>

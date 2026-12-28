@@ -381,7 +381,7 @@ void main() {
       var box = await Hive.openBox<String>('cold_queue');
       final offline = MockAdapter()
         ..onRequest('POST', RegExp(r'.*'),
-            (_) async => throw const NetworkError('offline'));
+            (_) async => throw const NetworkError('offline', sent: false));
       final first = ApiClient(ApiClientConfig.test(
         baseUrl: 'https://api.example.com',
         adapter: offline,

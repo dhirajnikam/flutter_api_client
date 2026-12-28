@@ -5,6 +5,9 @@ import '../core/api_exception.dart';
 import '../core/error_classification.dart';
 import '../core/api_result.dart';
 import '../core/request_options.dart';
+import '../interceptors/internal_headers.dart';
+import '../interceptors/seeded_extra.dart';
+import '../interceptors/retry/retry_policy.dart';
 import 'offline_queue.dart';
 import 'outbox.dart';
 
@@ -37,7 +40,7 @@ class OfflineReplayReport {
   /// Requests that replayed successfully and were dropped from the queue.
   final int succeeded;
 
-  /// Requests that failed transiently (network/timeout) and were put back.
+  /// Network/timeout failures and temporary 429/503 responses put back.
   /// Requests rejected before being sent (e.g. by an open circuit) are counted
   /// here too, without using up an attempt.
   final int reEnqueued;
@@ -78,8 +81,8 @@ class OfflineReplayReport {
 ///   is re-enqueued without consuming an attempt, in either mode. Set
 ///   [neverSentMaxAge] to dead-letter such a request once it has been queued
 ///   that long, so a host that stays down cannot hold it forever.
-/// - A request that reaches the server and is rejected (non network/timeout)
-///   is dropped — replaying it would not help.
+/// - HTTP 429 and 503 responses consume attempts. Other HTTP failures
+///   are terminal. Recoverable stores retain terminal writes in deadLetters.
 /// - Overlapping [replay] calls share one pass: a second call while a pass is
 ///   in flight returns the same future instead of double-sending the queue.
 /// - When the store is a [PeekableOfflineQueueStore] (both built-in stores
@@ -87,8 +90,8 @@ class OfflineReplayReport {
 ///   a crash mid-replay cannot lose the not-yet-sent tail. Replay is
 ///   at-least-once by default: a crash after a send but before the matching
 ///   remove means that one request is resent on the next pass. A request
-///   marked [ReplaySafety.atMostOnce] is instead removed *before* its send, so
-///   an interruption drops it rather than duplicating a non-idempotent write.
+///   marked [ReplaySafety.atMostOnce] leaves the pending set *before* send.
+///   Recoverable stores archive it for manual reconciliation until success.
 ///   Stores that only implement [OfflineQueueStore] use the
 ///   destructive-drain path (at-most-once for every request).
 class OfflineQueueReplayer {
@@ -152,6 +155,9 @@ class OfflineQueueReplayer {
   /// `false`: every request is tried each pass.
   final bool haltOnFailure;
 
+  // Store-scoped within an isolate, including multiple Hive wrappers.
+  // A different replayer never inherits another client's outcomes.
+  static final _busy = Expando<bool>();
   Future<OfflineReplayReport>? _inFlight;
 
   /// Replays every pending request once, returning a report of how each one
@@ -159,9 +165,20 @@ class OfflineQueueReplayer {
   Future<OfflineReplayReport> replay() {
     final running = _inFlight;
     if (running != null) return running;
-    final pass = _replayPass().whenComplete(() => _inFlight = null);
+    final key = _recoverable?.replayLock ?? store;
+    if (_busy[key] == true) return Future.value(const OfflineReplayReport());
+    _busy[key] = true;
+    final pass = _replayPass().whenComplete(() {
+      _busy[key] = null;
+      _inFlight = null;
+    });
     _inFlight = pass;
     return pass;
+  }
+
+  RecoverableOfflineQueueStore? get _recoverable {
+    final queue = store;
+    return queue is RecoverableOfflineQueueStore ? queue : null;
   }
 
   late final _outbox = OutboxStore(store);
@@ -169,9 +186,20 @@ class OfflineQueueReplayer {
   /// Number of queued requests the next [replay] pass would try. Unlike
   /// `store.length`, a record a peekable store cannot read back is not
   /// counted, since no pass can send it.
-  Future<int> get pendingCount => _outbox.pendingCount;
+  Future<int> get pendingCount async {
+    if (store is! PeekableOfflineQueueStore) return _outbox.pendingCount;
+    return (await _outbox.take()).where(_eligible).length;
+  }
+
+  bool _eligible(QueuedRequest request) =>
+      !request.requiresReconciliation &&
+      request.sessionId == client.sessionId &&
+      (request.sessionId != null
+          ? request.sessionId!.trim().isNotEmpty
+          : !client.hasAuthentication);
 
   Future<OfflineReplayReport> _replayPass() async {
+    final recovery = _recoverable;
     final pending = await _outbox.take();
     if (compare != null) pending.sort(compare!);
     var succeeded = 0;
@@ -180,6 +208,11 @@ class OfflineQueueReplayer {
 
     for (var i = 0; i < pending.length; i++) {
       final request = pending[i];
+      // Never attach the current user's token to an unbound legacy write.
+      if (!_eligible(request)) {
+        await _outbox.putBack(request);
+        continue;
+      }
       final atMostOnce = request.replaySafety == ReplaySafety.atMostOnce;
       var stored = true;
       Future<void> remove() async {
@@ -190,18 +223,24 @@ class OfflineQueueReplayer {
 
       Future<void> deadLetter(ApiException? error) async {
         deadLettered++;
-        await remove();
+        if (recovery == null) {
+          await remove();
+        } else if (!atMostOnce) {
+          await recovery.archive(request);
+        }
         _notifyDeadLetter(request, error);
         await onOutcome?.call(request, ReplayOutcome.deadLettered);
       }
 
-      // at-most-once: drop the record before the send so an interruption
-      // between here and the response loses the request instead of resending
-      // it. A failure that provably never sent it re-enqueues it below; any
-      // other transient failure dead-letters it.
+      // Reserve before transport. Interrupted sends remain available for
+      // manual reconciliation but are never automatically sent again.
       if (atMostOnce) {
         try {
-          await remove();
+          if (recovery == null) {
+            await remove();
+          } else {
+            await recovery.archive(request);
+          }
         } catch (_) {
           // Could not remove it up front, so the at-most-once guarantee cannot
           // be honoured for this request. Skipping is the only safe choice:
@@ -210,6 +249,11 @@ class OfflineQueueReplayer {
           continue;
         }
       }
+      if (atMostOnce && !_eligible(request)) {
+        // Account changed while reserving. No transport was attempted.
+        await store.enqueue(request);
+        continue;
+      }
       bool isSuccess;
       bool transient;
       ApiException? error;
@@ -217,7 +261,9 @@ class OfflineQueueReplayer {
         final result = await _send(request);
         isSuccess = result.isSuccess;
         error = result.error;
-        transient = error?.isTransient ?? false;
+        transient = (error?.isTransient ?? false) ||
+            (error is HttpError &&
+                (error.statusCode == 429 || error.statusCode == 503));
       } catch (e) {
         // _send threw outside the ApiResult contract (e.g. an interceptor or
         // the client itself raised). Treat it as transient and keep the
@@ -258,23 +304,18 @@ class OfflineQueueReplayer {
         await deadLetter(error);
         continue;
       }
-      try {
-        await remove();
-        await store.enqueue(next);
-      } catch (_) {
-        // The store could not re-persist it. Count it and carry on so the
-        // remaining requests are still processed. A failed write may still
-        // have left a record behind, so remove again.
-        stored = !atMostOnce;
+      if (recovery != null && !atMostOnce) {
+        // Atomic replacement. Surface a failed write and leave the old
+        // record intact, including its original attempt count.
+        await recovery.enqueue(next);
+      } else {
         try {
-          await remove();
+          if (recovery == null) await remove();
+          await store.enqueue(next);
         } catch (_) {
-          // The record is still stored; a later pass retries (and eventually
-          // dead-letters) it.
-          stored = false;
+          await deadLetter(null);
+          continue;
         }
-        await deadLetter(null);
-        continue;
       }
       reEnqueued++;
       await onOutcome?.call(request, ReplayOutcome.reEnqueued);
@@ -314,17 +355,24 @@ class OfflineQueueReplayer {
 
   // Owned by the outbox: this replayer re-enqueues a failure itself, so an
   // OfflineQueueInterceptor on [client] must not queue it again.
-  Future<ApiResult<dynamic>> _send(QueuedRequest r) => client.request<dynamic>(
-        r.method,
-        r.endpoint,
-        data: sendableBody(r.method, r.body),
-        options: ownedByOutbox(
-          RequestOptions(
-            headers: r.headers,
-            queryParameters: r.queryParameters,
-            baseUrlOverride: r.baseUrlOverride,
-            includeToken: r.includeToken,
-          ),
-        ),
-      );
+  Future<ApiResult<dynamic>> _send(QueuedRequest r) {
+    final options = ownedByOutbox(
+      RequestOptions(
+        headers: r.headers,
+        queryParameters: r.queryParameters,
+        baseUrlOverride: r.baseUrlOverride,
+        includeToken: r.includeToken,
+        retryPolicy: r.replaySafety == ReplaySafety.atMostOnce
+            ? RetryPolicy(maxAttempts: 1)
+            : null,
+      ),
+    );
+    seededExtra[options]![sessionIdKey] = r.sessionId;
+    return client.request<dynamic>(
+      r.method,
+      r.endpoint,
+      data: sendableBody(r.method, r.body),
+      options: options,
+    );
+  }
 }

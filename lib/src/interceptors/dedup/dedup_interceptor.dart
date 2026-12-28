@@ -26,14 +26,20 @@ class DedupInterceptor extends Interceptor {
 
   @override
   Future<InterceptorResult> onRequest(InterceptedRequest req) async {
-    if (!methods.contains(req.method.toUpperCase())) return ProceedResult(req);
+    if (!methods.contains(req.method.toUpperCase()) ||
+        req.data != null ||
+        req.isMultipart ||
+        // The foreground leader may still be returning its stale result.
+        req.extra[refreshIdentityKey] != null) {
+      return ProceedResult(req);
+    }
     // Re-entry guard: a retry re-runs the chain with a copy that already owns
     // an in-flight entry. Without this, the leader would await its own
     // completer and deadlock. Ownership, not the current key, decides: an
     // interceptor further down may have changed a header since, and the entry
     // is released under the key it was registered with.
     if (req.extra[_ownedKey] != null) return ProceedResult(req);
-    final key = requestIdentityKey(req);
+    final key = requestIdentityKey(req, conditional: true);
     final existing = _inFlight[key];
     if (existing != null) {
       final ownToken = req.options.cancelToken;

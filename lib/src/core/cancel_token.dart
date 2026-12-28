@@ -9,8 +9,8 @@ import 'api_exception.dart';
 /// ones.
 ///
 /// Transport-level interruption depends on the active adapter. The default
-/// [DefaultHttpAdapter] attempts to interrupt owned per-request `package:http`
-/// clients, but shared injected clients are not closed by one request cancel.
+/// [DefaultHttpAdapter] uses per-request abort triggers. Injected clients must
+/// support aborting requests to interrupt transport without closing the pool.
 class CancelToken {
   CancelToken();
 

@@ -19,6 +19,20 @@ InterceptedRequest _req({
     );
 
 void main() {
+  test('loggers hide URL secrets including encoded keys and error URLs',
+      () async {
+    final lines = <String>[];
+    final logger = PrettyLogger(printer: lines.add);
+    final req =
+        _req(endpoint: '/x?access%5Ftoken=privateValue&page=2#privateValue');
+    await logger.onRequest(req);
+    await logger.onError(
+        req, const NetworkError('down https://api.test/x?token=privateValue'));
+    await CurlLogger(printer: lines.add).onRequest(req);
+    expect(lines.join(), isNot(contains('privateValue')));
+    expect(lines.last, contains('page=2'));
+  });
+
   group('CurlLogger', () {
     test('prints curl command for GET request', () async {
       final lines = <String>[];

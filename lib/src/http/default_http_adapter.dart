@@ -8,16 +8,16 @@ import 'http_adapter.dart';
 
 /// Default adapter built on `package:http`.
 ///
-/// By default each request gets a private [http.Client], so cancelling a
-/// request can close that owned client without affecting unrelated requests.
-/// If you inject a shared [client], cancellation still surfaces as
-/// [CancelError] to the caller, but this adapter will not close the shared
-/// client on behalf of one request.
+/// The default client is reused until [close]. Cancellation uses a per-request
+/// abort trigger, supported by package:http's IO and browser clients. Inject a
+/// [clientFactory] for private clients closed at the end of each request, or
+/// [client] to use a particular shared client (also closed by [close]).
 class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
   DefaultHttpAdapter(
       {http.Client Function()? clientFactory, http.Client? client})
       : _clientFactory = clientFactory ?? (() => http.Client()),
-        _sharedClient = client;
+        _sharedClient =
+            client ?? (clientFactory == null ? http.Client() : null);
 
   final http.Client Function() _clientFactory;
   final http.Client? _sharedClient;
@@ -26,6 +26,7 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
   Future<AdapterResponse> send(AdapterRequest request) async {
     final ownsClient = _sharedClient == null;
     final client = _sharedClient ?? _clientFactory();
+    final abortTrigger = Completer<void>();
     var cancelled = false;
     // Close the owned client exactly once: the cancel listener closes it to
     // interrupt an in-flight send/read promptly, and the `finally` closes it on
@@ -39,11 +40,16 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
 
     final removeListener = request.cancelToken?.addListener((err) {
       cancelled = true;
+      if (!abortTrigger.isCompleted) abortTrigger.complete();
       closeOwned();
     });
 
     try {
-      final streamed = await _sendHeaders(client, request);
+      final streamed = await _sendHeaders(client, request, abortTrigger);
+      if (cancelled) {
+        await streamed.stream.listen(null, onError: (Object _) {}).cancel();
+        throw request.cancelToken?.error ?? const CancelError();
+      }
 
       final total = streamed.contentLength;
       var received = 0;
@@ -94,6 +100,7 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
   Future<AdapterResponse> sendStreaming(AdapterRequest request) async {
     final ownsClient = _sharedClient == null;
     final client = _sharedClient ?? _clientFactory();
+    final abortTrigger = Completer<void>();
     var cancelled = false;
     // cleanup() can be reached from several paths (cancel listener, the
     // controller.done callback, and the synchronous catch blocks). Guard it so
@@ -114,13 +121,17 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
 
     removeListener = request.cancelToken?.addListener((err) {
       cancelled = true;
-      // Don't close the client here: the body may still be streaming to the
-      // consumer. Closing is deferred to cleanup(), driven by controller.done.
+      if (!abortTrigger.isCompleted) abortTrigger.complete();
       abortRef?.call(err);
+      cleanup();
     });
 
     try {
-      final streamed = await _sendHeaders(client, request);
+      final streamed = await _sendHeaders(client, request, abortTrigger);
+      if (cancelled) {
+        await streamed.stream.listen(null, onError: (Object _) {}).cancel();
+        throw request.cancelToken?.error ?? const CancelError();
+      }
 
       final total = streamed.contentLength;
       final maxResponseBodyBytes = request.maxResponseBodyBytes;
@@ -138,7 +149,8 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
       // Closing is essential: addError alone never completes controller.done,
       // which would leak the owned client and the cancel listener.
       void abort(Object error) {
-        sub.cancel();
+        // Preserve the original error even if the transport fails to close.
+        sub.cancel().ignore();
         if (!controller.isClosed) {
           controller
             ..addError(error)
@@ -146,7 +158,12 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
         }
       }
 
-      sub = streamed.stream.listen(
+      // Stream.timeout suspends its timer while the consumer applies backpressure.
+      sub = streamed.stream.timeout(request.timeout, onTimeout: (sink) {
+        sink.addError(TimeoutError(
+          'Response body idle for ${request.timeout.inMilliseconds}ms',
+        ));
+      }).listen(
         (chunk) {
           if (cancelled) {
             abort(request.cancelToken?.error ?? const CancelError());
@@ -165,7 +182,11 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
           }
           received = next;
           controller.add(chunk);
-          request.onReceiveProgress?.call(received, total);
+          try {
+            request.onReceiveProgress?.call(received, total);
+          } catch (e, st) {
+            abort(_asApiException(e, st, request));
+          }
         },
         onError: (Object e, StackTrace st) {
           if (!controller.isClosed) {
@@ -212,14 +233,35 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
   Future<http.StreamedResponse> _sendHeaders(
     http.Client client,
     AdapterRequest request,
+    Completer<void> abortTrigger,
   ) async {
-    final httpRequest = _buildHttpRequest(request);
+    request.cancelToken?.throwIfCancelled();
+    final httpRequest = _buildHttpRequest(request)
+      ..followRedirects = request.followRedirects
+      ..abortTrigger = abortTrigger.future
+      ..progress = request.onSendProgress;
     _checkRequestSize(httpRequest, request.maxRequestBodyBytes);
-    _reportSendProgress(httpRequest, request.onSendProgress);
-    request.cancelToken?.throwIfCancelled();
-    final streamed = await client.send(httpRequest).timeout(request.timeout);
-    request.cancelToken?.throwIfCancelled();
-    return streamed;
+    // A client can ignore abortTrigger or return a response after cancellation.
+    // Release any late body without closing the shared connection pool.
+    final pending = client.send(httpRequest).then((response) async {
+      if (abortTrigger.isCompleted) {
+        await response.stream.listen(null, onError: (Object _) {}).cancel();
+        throw request.cancelToken?.error ?? TimeoutException('Late response');
+      }
+      return response;
+    });
+    final headers = request.cancelToken == null
+        ? pending
+        : Future.any([
+            pending,
+            abortTrigger.future.then<http.StreamedResponse>(
+              (_) => throw request.cancelToken?.error ?? const CancelError(),
+            ),
+          ]);
+    return headers.timeout(request.timeout, onTimeout: () {
+      if (!abortTrigger.isCompleted) abortTrigger.complete();
+      throw TimeoutException('Response headers timed out', request.timeout);
+    });
   }
 
   ApiException _asApiException(
@@ -240,9 +282,9 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
     return NetworkError(e.toString(), cause: e, stackTrace: st);
   }
 
-  http.BaseRequest _buildHttpRequest(AdapterRequest request) {
+  _Upload _buildHttpRequest(AdapterRequest request) {
     if (request.isMultipart) {
-      final mp = http.MultipartRequest(request.method, request.url);
+      final mp = _MultipartUpload(request.method, request.url);
       mp.headers.addAll(_strippedHeaders(request.headers));
       final fd = request.formData;
       if (fd != null) {
@@ -251,7 +293,7 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
       }
       return mp;
     }
-    final r = http.Request(request.method, request.url);
+    final r = _BufferedUpload(request.method, request.url);
     r.headers.addAll(request.headers);
     final body = request.body;
     if (body is String) {
@@ -268,21 +310,6 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
     final out = Map<String, String>.from(headers);
     out.removeWhere((k, _) => k.toLowerCase() == 'content-type');
     return out;
-  }
-
-  void _reportSendProgress(
-    http.BaseRequest request,
-    void Function(int, int?)? cb,
-  ) {
-    if (cb == null) return;
-    final total = request.contentLength;
-    if (total == null) return;
-    cb(0, total);
-    if (request is http.Request) {
-      cb(request.bodyBytes.length, total);
-    } else if (request is http.MultipartRequest) {
-      cb(total, total);
-    }
   }
 
   void _checkRequestSize(http.BaseRequest request, int? maxBytes) {
@@ -312,4 +339,37 @@ class DefaultHttpAdapter implements HttpAdapter, StreamingHttpAdapter {
   void close() {
     _sharedClient?.close();
   }
+}
+
+// Observe the stream the transport actually consumes. Calling super.finalize()
+// here keeps multipart boundary generation and Content-Type handling intact.
+mixin _Upload on http.BaseRequest implements http.Abortable {
+  @override
+  late final Future<void> abortTrigger;
+  void Function(int, int?)? progress;
+
+  @override
+  http.ByteStream finalize() {
+    final stream = super.finalize();
+    final callback = progress;
+    if (callback == null) return stream;
+    final total = contentLength;
+    var sent = 0;
+    callback(0, total);
+    return http.ByteStream(stream.map((chunk) {
+      if (chunk.isNotEmpty) {
+        sent += chunk.length;
+        callback(sent, total);
+      }
+      return chunk;
+    }));
+  }
+}
+
+class _BufferedUpload extends http.Request with _Upload {
+  _BufferedUpload(super.method, super.url);
+}
+
+class _MultipartUpload extends http.MultipartRequest with _Upload {
+  _MultipartUpload(super.method, super.url);
 }

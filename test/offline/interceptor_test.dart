@@ -25,7 +25,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'), (_) async {
-        throw const NetworkError('no network');
+        throw const NetworkError('no network', sent: false);
       });
 
       final client = ApiClient(
@@ -77,13 +77,14 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/secure-save$'), (_) async {
-        throw const NetworkError('offline');
+        throw const NetworkError('offline', sent: false);
       });
 
       final client = ApiClient(
         ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: mock,
+          sessionId: () => 'a',
           tokenStorage: MemoryTokenStorage(accessToken: 'jwt-123'),
           interceptors: [
             OfflineQueueInterceptor(
@@ -112,8 +113,9 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'),
-          (_) async => throw const NetworkError('offline'));
+          (_) async => throw const NetworkError('offline', sent: false));
       final client = ApiClient(ApiClientConfig.test(
+        sessionId: () => 'a',
         baseUrl: 'https://api.example.com',
         adapter: mock,
         interceptors: [
@@ -135,7 +137,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('GET', RegExp(r'/read$'), (_) async {
-        throw const NetworkError('no network');
+        throw const NetworkError('no network', sent: false);
       });
 
       final client = ApiClient(
@@ -159,7 +161,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'), (_) async {
-        throw const NetworkError('intermittent');
+        throw const NetworkError('intermittent', sent: false);
       });
 
       final client = ApiClient(
@@ -210,7 +212,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'), (_) async {
-        throw const NetworkError('offline');
+        throw const NetworkError('offline', sent: false);
       });
       final client = ApiClient(
         ApiClientConfig.test(
@@ -240,7 +242,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'),
-          (_) async => throw const NetworkError('offline'));
+          (_) async => throw const NetworkError('offline', sent: false));
 
       final client = ApiClient(ApiClientConfig.test(
         baseUrl: 'https://api.example.com',
@@ -269,7 +271,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/upload$'),
-          (_) async => throw const NetworkError('offline'));
+          (_) async => throw const NetworkError('offline', sent: false));
 
       final client = ApiClient(ApiClientConfig.test(
         baseUrl: 'https://api.example.com',
@@ -292,7 +294,7 @@ void main() {
     test('a throwing store does not mask the original network error', () async {
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'),
-          (_) async => throw const NetworkError('offline'));
+          (_) async => throw const NetworkError('offline', sent: false));
 
       final client = ApiClient(ApiClientConfig.test(
         baseUrl: 'https://api.example.com',
@@ -314,7 +316,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'),
-          (_) async => throw const NetworkError('offline'));
+          (_) async => throw const NetworkError('offline', sent: false));
 
       QueuedRequest? seen;
       final client = ApiClient(ApiClientConfig.test(
@@ -340,7 +342,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'),
-          (_) async => throw const NetworkError('offline'));
+          (_) async => throw const NetworkError('offline', sent: false));
 
       final client = ApiClient(ApiClientConfig.test(
         baseUrl: 'https://api.example.com',
@@ -369,6 +371,7 @@ void main() {
         ApiClient(ApiClientConfig(
           baseUrl: 'https://api.example.com',
           adapter: mock,
+          sessionId: () => 'a',
           tokenStorage: MemoryTokenStorage(accessToken: 'secret-token'),
           authHeaderName: 'X-Session',
           interceptors: [
@@ -380,7 +383,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter()
         ..onRequest('POST', RegExp(r'/todos$'),
-            (_) async => throw const NetworkError('offline'));
+            (_) async => throw const NetworkError('offline', sent: false));
 
       await offlineClient(store, mock, online: false)
           .post<dynamic>('todos', {'t': 1});
@@ -397,10 +400,11 @@ void main() {
       final lines = <String>[];
       final mock = MockAdapter()
         ..onRequest('POST', RegExp(r'/todos$'),
-            (_) async => throw const NetworkError('offline'));
+            (_) async => throw const NetworkError('offline', sent: false));
       final client = ApiClient(ApiClientConfig(
         baseUrl: 'https://api.example.com',
         adapter: mock,
+        sessionId: () => 'a',
         tokenStorage: MemoryTokenStorage(accessToken: 'stored-token'),
         authHeaderName: 'X-Session',
         interceptors: [
@@ -426,7 +430,7 @@ void main() {
       var offline = true;
       final mock = MockAdapter()
         ..onRequest('POST', RegExp(r'/public$'), (_) async {
-          if (offline) throw const NetworkError('offline');
+          if (offline) throw const NetworkError('offline', sent: false);
           return AdapterResponse(
               statusCode: 200, headers: const {}, bodyBytes: Uint8List(0));
         });

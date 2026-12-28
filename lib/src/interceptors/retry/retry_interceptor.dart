@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/api_exception.dart';
 import '../../core/error_classification.dart';
 import '../../http/http_adapter.dart';
@@ -24,7 +26,7 @@ class RetryInterceptor extends Interceptor {
     // locally; backing off and retrying can never change it.
     if (isCacheFabricated(res)) return ResolveResult(res);
     if (policy.shouldRetryResponse(res, attempt, method: req.method)) {
-      await Future.delayed(policy.delayFor(attempt, res));
+      await _wait(req, policy.delayFor(attempt, res));
       return ProceedResult(_nextAttempt(req, attempt, mayHaveSent: true));
     }
     return ResolveResult(res);
@@ -38,7 +40,7 @@ class RetryInterceptor extends Interceptor {
     final policy = _policyFor(req);
     final (:attempt, :mayHaveSent) = _state(req);
     if (policy.shouldRetryError(error, attempt, method: req.method)) {
-      await Future.delayed(policy.delayFor(attempt, null));
+      await _wait(req, policy.delayFor(attempt, null));
       return ProceedResult(_nextAttempt(
         req,
         attempt,
@@ -59,6 +61,24 @@ class RetryInterceptor extends Interceptor {
       ));
     }
     return RejectResult(error);
+  }
+
+  Future<void> _wait(InterceptedRequest req, Duration delay) async {
+    final token = req.options.cancelToken;
+    if (token == null) return Future<void>.delayed(delay);
+    token.throwIfCancelled();
+    final ready = Completer<void>();
+    final timer = Timer(delay, ready.complete);
+    final unregister = token.addListener((_) {
+      if (!ready.isCompleted) ready.complete();
+    });
+    try {
+      await ready.future;
+      token.throwIfCancelled();
+    } finally {
+      timer.cancel();
+      unregister();
+    }
   }
 
   RetryPolicy _policyFor(InterceptedRequest req) {

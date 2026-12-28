@@ -22,6 +22,7 @@ class CachedTokenStorage implements TokenStorage {
   String? _refreshToken;
   bool _accessLoaded = false;
   bool _refreshLoaded = false;
+  int _generation = 0;
 
   /// Pending background delegate writes, chained so they land in call order
   /// and [clear] can wait them out.
@@ -40,9 +41,15 @@ class CachedTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getAccessToken() async {
-    if (_accessLoaded) return _accessToken;
-    _accessToken = await _delegate.getAccessToken();
-    _accessLoaded = true;
+    while (!_accessLoaded) {
+      final generation = _generation;
+      await _pendingWrites;
+      if (_accessLoaded || generation != _generation) continue;
+      final value = await _delegate.getAccessToken();
+      if (_accessLoaded || generation != _generation) continue;
+      _accessToken = value;
+      _accessLoaded = true;
+    }
     return _accessToken;
   }
 
@@ -55,9 +62,15 @@ class CachedTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getRefreshToken() async {
-    if (_refreshLoaded) return _refreshToken;
-    _refreshToken = await _delegate.getRefreshToken();
-    _refreshLoaded = true;
+    while (!_refreshLoaded) {
+      final generation = _generation;
+      await _pendingWrites;
+      if (_refreshLoaded || generation != _generation) continue;
+      final value = await _delegate.getRefreshToken();
+      if (_refreshLoaded || generation != _generation) continue;
+      _refreshToken = value;
+      _refreshLoaded = true;
+    }
     return _refreshToken;
   }
 
@@ -84,26 +97,26 @@ class CachedTokenStorage implements TokenStorage {
 
   /// Drops the in-memory cache. Next read will hit the delegate.
   void clearCache() {
+    _generation++;
     _accessToken = null;
     _refreshToken = null;
     _accessLoaded = false;
     _refreshLoaded = false;
   }
 
+  /// Immediately mask both tokens. The delegate clear is ordered between
+  /// earlier writes and any later login. A failed clear is reported to the
+  /// caller and leaves the in-memory session signed out.
   @override
-  Future<void> clear() async {
-    // Flush the background write queue first: an in-flight setAccessToken
-    // landing after the delegate clear would resurrect the token post-logout.
-    // Writes enqueued while we wait are flushed too.
-    Future<void> pending;
-    do {
-      pending = _pendingWrites;
-      await pending;
-    } while (!identical(pending, _pendingWrites));
-    // Await the delegate before dropping the cache. If the delegate clear
-    // fails, the cache still mirrors the (uncleared) backend instead of going
-    // empty and resurrecting the persisted token on the next read.
-    await _delegate.clear();
-    clearCache();
+  Future<void> clear() {
+    _generation++;
+    _accessToken = null;
+    _refreshToken = null;
+    _accessLoaded = true;
+    _refreshLoaded = true;
+    final clearing = _pendingWrites.then((_) => _delegate.clear());
+    // Failure must not poison the queue or silently drop a later login.
+    _pendingWrites = clearing.catchError((Object _) {});
+    return clearing;
   }
 }
