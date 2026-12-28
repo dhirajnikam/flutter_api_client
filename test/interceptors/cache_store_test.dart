@@ -163,6 +163,18 @@ void main() {
       expect(back.etag, '"v7"');
     });
 
+    test('a valid entry filed under another identity is a miss', () async {
+      final box = await _openBox('mismatch');
+      final store = HiveCacheStore(box);
+      await store.write(_entry('account-a'));
+      final key = box.keys.single;
+      await store.write(_entry('account-b'));
+      await box.put(
+          key, box.values.lastWhere((value) => value.contains('account-b')));
+      expect(await store.read('account-a'), isNull);
+      expect(await store.read('account-b'), isNotNull);
+    });
+
     test('a corrupt record reads as a miss and is deleted', () async {
       final box = await _openBox('corrupt');
       final store = HiveCacheStore(box);

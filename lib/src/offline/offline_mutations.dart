@@ -1,7 +1,10 @@
 import '../client/api_client.dart';
+import '../core/api_exception.dart';
 import '../core/error_classification.dart';
 import '../core/api_result.dart';
 import '../core/request_options.dart';
+import '../interceptors/internal_headers.dart';
+import '../interceptors/retry/retry_policy.dart';
 import 'offline_queue.dart';
 import 'offline_queue_replayer.dart';
 import 'outbox.dart';
@@ -12,28 +15,10 @@ import 'outbox.dart';
 /// Call [mutate] instead of `client.post`/`put`/`patch`/`delete` for any write
 /// you want to survive being offline:
 ///
-/// 1. `apply` runs immediately, so your local store (and UI) update at once.
-/// 2. The request is sent through [client]. On success, done.
-/// 3. If it fails because the device is offline (a `NetworkError`/`TimeoutError`),
-///    the request is enqueued into [store] for later replay and the optimistic
-///    state is kept.
-/// 4. If the server was reached and rejected the write (any non-transient
-///    error), `rollback` runs and the optimistic state is undone.
-///
-/// When connectivity returns, drive an [OfflineQueueReplayer] (see
-/// [buildReplayer]). On a queued request's terminal outcome the manager commits
-/// (drops the rollback) on success or runs `rollback` on dead-letter.
-///
-/// The package stays model-agnostic: it never touches your data directly, it
-/// just calls the `apply`/`rollback` closures you supply, so it works with Hive,
-/// Isar, Drift, a Bloc, a Riverpod notifier, or a plain in-memory map.
-///
-/// ponytail: `rollback` closures live in memory, keyed by request id. A request
-/// that is queued, then the app restarts, then dead-letters on the next run has
-/// no rollback to call (the closure is gone) — the queued write is dropped but
-/// local state is not reverted. Persisting rollbacks would mean serialising
-/// closures, which Dart can't do; if you need restart-durable rollback, make
-/// `apply` write a "pending" marker your own code reconciles on startup.
+/// [mutate] compensates failures with an in-memory rollback. A process
+/// exit can interrupt any await, and a server can commit before a timeout.
+/// Use [enqueueAtomically] for restart-durable local edits and reconcile
+/// uncertain outcomes against server state using stable operation IDs.
 class OfflineMutations {
   OfflineMutations({required this.client, required this.store});
 
@@ -44,86 +29,149 @@ class OfflineMutations {
   final OfflineQueueStore store;
 
   /// In-memory rollback closures, keyed by [QueuedRequest.id]. See the
-  /// class-level ponytail note on why these are not persisted.
+  /// class documentation on why these are not persisted.
   final Map<String, Future<void> Function()> _rollbacks = {};
 
-  /// Applies [apply] optimistically, sends the mutation, and queues it for
-  /// replay if the device is offline.
+  String _verb(String method) {
+    final verb = method.toUpperCase();
+    if (!offlineWriteMethods.contains(verb)) {
+      throw ArgumentError.value(method, 'method',
+          'OfflineMutations supports POST, PUT, PATCH, DELETE');
+    }
+    return verb;
+  }
+
+  QueuedRequest? _prepare(
+    String method,
+    String endpoint,
+    Object? body,
+    int priority,
+    ReplaySafety? replaySafety,
+    RequestOptions? options,
+    String? session,
+  ) {
+    final includeToken = options?.includeToken ?? true;
+    if (session != null && session.trim().isEmpty) return null;
+    if (client.hasAuthentication && session == null) return null;
+    // Match the client’s case-insensitive, last-wins header precedence.
+    final headers = <String, String>{};
+    for (final entry in [
+      ...?options?.extraHeaders.entries,
+      ...?options?.headers?.entries
+    ]) {
+      headers.removeWhere(
+          (key, _) => key.toLowerCase() == entry.key.toLowerCase());
+      headers[entry.key] = entry.value;
+    }
+    if (session == null &&
+        headers.keys.any((name) =>
+            credentialHeaders.contains(name.toLowerCase()) ||
+            name.toLowerCase() == client.authHeaderName.toLowerCase())) {
+      return null;
+    }
+    return captureWrite(
+      method: method,
+      endpoint: endpoint,
+      headers: headers,
+      isCredential: (name) =>
+          name.toLowerCase() == client.authHeaderName.toLowerCase(),
+      includeToken: includeToken,
+      sessionId: session,
+      body: sendableBody(method, body),
+      queryParameters: options?.queryParameters,
+      baseUrlOverride: options?.baseUrlOverride ?? client.baseUrl,
+      priority: priority,
+      replaySafety: replaySafety ?? defaultSafety(method, headers),
+    );
+  }
+
+  /// Prepare a write without sending it. [commit] must apply the local edit
+  /// and insert the supplied record into [store] in **one database transaction**.
+  /// The caller owns the transaction and must abort both writes on failure.
+  /// No extra enqueue or in-memory rollback runs. Replay after commit and
+  /// reconcile pending rows by request ID on startup and terminal outcomes.
   ///
-  /// [method] is one of `POST`/`PUT`/`PATCH`/`DELETE` (case-insensitive).
-  /// [priority] sets the replay [QueuedRequest.priority] (higher replays first).
-  /// [replaySafety] sets the delivery guarantee: the default
-  /// [ReplaySafety.atLeastOnce] may resend a request whose send was interrupted,
-  /// so pass [ReplaySafety.atMostOnce] for a non-idempotent create where a
-  /// duplicate record is worse than a dropped one. An `atMostOnce` mutation
-  /// whose transient failure is ambiguous is dead-lettered, which runs
-  /// [rollback]; one rejected before it was sent (open circuit) stays queued.
-  /// [rollback] is run if the write is rejected by the server now, or if it is
-  /// dead-lettered during replay later.
+  /// Throws [StateError] before calling [commit] if the write is unsafe to queue.
+  Future<QueuedRequest> enqueueAtomically(
+    String method,
+    String endpoint,
+    Object? body, {
+    required Future<void> Function(QueuedRequest request) commit,
+    int priority = 0,
+    ReplaySafety? replaySafety,
+    RequestOptions? options,
+  }) async {
+    final record = _prepare(_verb(method), endpoint, body, priority,
+        replaySafety, options, client.sessionId);
+    if (record == null) throw StateError('Write cannot be safely queued');
+    await commit(record);
+    return record;
+  }
+
+  /// Apply locally, send now and enqueue eligible transient failures.
+  /// Unkeyed POST/PATCH default to [ReplaySafety.atMostOnce]. Only opt into
+  /// [ReplaySafety.atLeastOnce] for server-idempotent operations.
   ///
-  /// Returns the underlying [ApiResult]: `Success` when it went through, or a
-  /// `Failure` carrying `NetworkError`/`TimeoutError` when it was queued.
+  /// A failure alone does not prove the request was queued. [rollback] runs
+  /// after unsuccessful delivery without enqueue, including store errors,
+  /// or on dead-letter while this manager lives. Make both callbacks
+  /// account-specific. [apply] must undo its own partial edits if it throws.
   Future<ApiResult<T>> mutate<T>(
     String method,
     String endpoint,
     Object? body, {
     int priority = 0,
-    ReplaySafety replaySafety = ReplaySafety.atLeastOnce,
+    ReplaySafety? replaySafety,
     Future<void> Function()? apply,
     Future<void> Function()? rollback,
     RequestOptions? options,
     T Function(Object json)? decoder,
   }) async {
-    final verb = method.toUpperCase();
-    if (!offlineWriteMethods.contains(verb)) {
-      throw ArgumentError.value(
-        method,
-        'method',
-        'OfflineMutations supports POST, PUT, PATCH, DELETE',
-      );
-    }
+    final verb = _verb(method);
+    final session = client.sessionId;
     if (apply != null) await apply();
+    var keep = false;
+    try {
+      if (session != client.sessionId) {
+        return Failure<T>(const CancelError('Session changed during mutation'));
+      }
+      final queued = _prepare(
+          verb, endpoint, body, priority, replaySafety, options, session);
+      final once = (queued?.replaySafety ??
+              replaySafety ??
+              defaultSafety(verb, const {})) ==
+          ReplaySafety.atMostOnce;
+      final result = await client.request<T>(
+        verb,
+        endpoint,
+        data: sendableBody(verb, body),
+        options: ownedByOutbox(once
+            ? (options ?? const RequestOptions())
+                .copyWith(retryPolicy: RetryPolicy(maxAttempts: 1))
+            : options),
+        decoder: decoder,
+      );
+      if (result.isSuccess) {
+        keep = true;
+        return result;
+      }
 
-    // Marked so an OfflineQueueInterceptor on [client] leaves the queueing to
-    // this method, which holds the rollback.
-    final result = await client.request<T>(
-      verb,
-      endpoint,
-      data: sendableBody(verb, body),
-      options: ownedByOutbox(options),
-      decoder: decoder,
-    );
-    if (result.isSuccess) return result;
-
-    final error = (result as Failure<T>).error;
-    if (!error.isTransient) {
-      // The server was reached and rejected the write; replaying would not help,
-      // so undo the optimistic change immediately.
-      if (rollback != null) await rollback();
+      final error = (result as Failure<T>).error;
+      if (queued == null || !error.isTransient || (once && !error.neverSent)) {
+        return result;
+      }
+      if (rollback != null) _rollbacks[queued.id] = rollback;
+      try {
+        await store.enqueue(queued);
+        keep = true;
+      } catch (_) {
+        _rollbacks.remove(queued.id);
+        rethrow;
+      }
       return result;
+    } finally {
+      if (!keep && rollback != null) await rollback();
     }
-
-    // Only what the caller passed is known here: the client's default headers,
-    // base URL and configured credential header are resolved inside it.
-    final queued = captureWrite(
-      method: verb,
-      endpoint: endpoint,
-      headers: {...?options?.extraHeaders, ...?options?.headers},
-      includeToken: options?.includeToken ?? true,
-      body: body,
-      queryParameters: options?.queryParameters,
-      baseUrlOverride: options?.baseUrlOverride,
-      priority: priority,
-      replaySafety: replaySafety,
-    );
-    if (queued == null) {
-      // Cannot be queued (multipart), so it will never sync: undo it now.
-      if (rollback != null) await rollback();
-      return result;
-    }
-    if (rollback != null) _rollbacks[queued.id] = rollback;
-    await store.enqueue(queued);
-    return result;
   }
 
   /// Wire this into an [OfflineQueueReplayer.onOutcome] to commit or roll back

@@ -32,9 +32,10 @@ class CachePolicy implements CachePolicyInterface {
   factory CachePolicy.cacheFirst({Duration ttl = _defaultTtl}) =>
       CachePolicy(mode: CacheMode.cacheFirst, ttl: ttl);
 
-  /// Serve a fresh cached entry immediately; when the entry is stale,
-  /// revalidate against the origin (sending `If-None-Match` when an ETag is
-  /// stored) before returning. Background revalidation is not yet implemented.
+  /// With positive TTL, buffered GETs through ApiClient serve local data
+  /// immediately and refresh stale entries in the background. An expired
+  /// origin max-age requires a foreground fetch. Standalone interceptor
+  /// calls without a client refresh callback also revalidate inline.
   ///
   /// Freshness is `now - savedAt <= ttl`, so [Duration.zero] makes every entry
   /// stale the instant it is written: the cache is never served on the request

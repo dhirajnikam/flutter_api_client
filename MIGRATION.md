@@ -1,3 +1,17 @@
+# Unreleased reliability changes from 1.12.0
+
+1. Add `sessionId: () => currentLoginGeneration` to ApiClientConfig for authenticated replay. Keep the generation stable during token refresh and across restarts of that login. Rotate it before switching credentials. Guard refresh writes against that same generation. Never use a token as an identifier.
+2. Stop all replay workers before migration. Inspect legacy pending records and verify owner, destination and server state. Unbound work cannot inherit authenticated credentials. Legacy unkeyed POST/PATCH records need reconciliation. Recreate only verified outstanding operations. Avoid downgrading a shared queue because older clients ignore login binding.
+3. Supply a stable server-enforced Idempotency-Key from the first write for safe repeat delivery. Audit explicit replaySafetyOf and RetryPolicy.safeMethods overrides. The example uses explicit at-least-once for simulated writes only.
+4. Implement RecoverableOfflineQueueStore for atomic replacement and archives. Coordinate isolates and processes externally. Use OfflineMutations.enqueueAtomically with a transaction over the same outbox and application tables. Have a recovery path for interrupted operations and a retention policy for dead letters.
+5. Retire prior cache entries using the application's cache lifecycle. Identity changes cause cold misses. evictWhere sees method and path plus digest, with query values hidden. Review sensitive data in old logs and stores. Separate keys and encrypted storage remain application responsibilities.
+6. Check authenticated redirects, cross-origin overrides and long-idle streams. Close pooled clients. Endpoints relying on redirects should use the trusted final URL directly. Positive-TTL stale reads can now return before refresh completes.
+7. Existing constructors retain optional defaults. Classes using Dart implements on concrete types must supply new members, including ApiClient session and authentication getters, ApiClientConfig.sessionId, AdapterRequest.followRedirects, QueuedRequest ownership and reconciliation fields, OfflineSyncManager.onError and OfflineMutations.enqueueAtomically. Review concrete built-in store implementers as well. Directly constructed QueuedRequest still defaults to atLeastOnce.
+
+See [behavior by finding](BEFORE_AFTER_SPEC.md). The historical 2.0 planning notes below describe a separate migration.
+
+---
+
 # Migrating from 1.x to 2.0
 
 2.0 removes every 1.x deprecation, lets the package own the interceptor order,

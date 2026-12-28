@@ -1,3 +1,11 @@
+## Unreleased
+
+- Bind authenticated replay and refresh to login generations, serialize token clear and guard credential origins.
+- Harden offline capture, retry ordering, interrupted replay, dead-letter recovery and optimistic compensation. Add transaction integration and automatic sync error reporting.
+- Update cache identities, restrictive cache handling, stale refresh and URL redaction.
+- Reuse HTTP connections, abort individual requests, measure upload consumption, cancel discarded bodies and time out idle streams.
+- **Behavior changes** affect unkeyed writes, legacy queues, cache keys, authenticated redirects and classes implementing concrete APIs. See [migration](MIGRATION.md) and [before/after spec](BEFORE_AFTER_SPEC.md).
+
 ## 1.12.0
 
 **Release Date**: 2026-12-01  

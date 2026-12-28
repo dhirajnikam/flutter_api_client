@@ -167,7 +167,7 @@ void main() {
       var serverAccepted = 0;
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/orders$'), (_) async {
-        if (!online) throw const NetworkError('offline');
+        if (!online) throw const NetworkError('offline', sent: false);
         serverAccepted++;
         return AdapterResponse(
           statusCode: 201,
@@ -379,7 +379,7 @@ void main() {
       final store = InMemoryOfflineQueueStore();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/save$'), (_) async {
-        throw const NetworkError('offline');
+        throw const NetworkError('offline', sent: false);
       });
 
       final client = ApiClient(

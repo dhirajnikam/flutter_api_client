@@ -49,6 +49,27 @@ class _AlwaysProceed extends Interceptor {
 }
 
 void main() {
+  test('retry cancels an endless error body before restarting', () async {
+    var cancelled = false;
+    final body = StreamController<List<int>>(onCancel: () => cancelled = true);
+    addTearDown(body.close);
+    var calls = 0;
+    final result = await InterceptorChain([_RetryOnceOn503()])
+        .run(
+          request: _req('/events'),
+          transport: (_) async => ++calls == 1
+              ? AdapterResponse(
+                  statusCode: 503,
+                  headers: const {},
+                  bodyBytes: Uint8List(0),
+                  bodyStream: body.stream)
+              : _ok(),
+        )
+        .timeout(const Duration(seconds: 1));
+    expect(result.statusCode, 200);
+    expect(cancelled, isTrue);
+  });
+
   group('InterceptorChain — resource safety', () {
     test('a streamed response discarded by a chain restart is drained',
         () async {

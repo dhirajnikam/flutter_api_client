@@ -38,7 +38,7 @@ class HiveCacheStore implements EnumerableCacheStore {
     final raw = box.get(_boxKey(key));
     if (raw == null) return null;
     final entry = _decode(raw);
-    if (entry == null) {
+    if (entry == null || entry.key != key) {
       // Corrupt record: drop it so it cannot shadow a future write.
       await box.delete(_boxKey(key));
       return null;

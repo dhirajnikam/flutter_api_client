@@ -15,6 +15,7 @@ class ApiClientConfig {
     this.tokenStorage,
     this.getAccessToken,
     this.refreshToken,
+    this.sessionId,
     this.extraHeaders = const {},
     this.connectTimeout = const Duration(seconds: 30),
     this.authScheme = 'Bearer',
@@ -49,6 +50,12 @@ class ApiClientConfig {
   /// Supplies the access token on demand. Mutually exclusive with
   /// [tokenStorage].
   final Future<String?> Function()? getAccessToken;
+
+  /// Returns a non-secret, unique login generation. Rotate on account or
+  /// tenant changes and logout, never on access token refresh. Return null
+  /// while signed out. Required for authenticated offline replay. Guard any
+  /// writes inside [refreshToken] against changes to the captured generation.
+  final String? Function()? sessionId;
 
   /// Called on a 401 to refresh credentials; returns true if it succeeded.
   final Future<bool> Function()? refreshToken;
@@ -128,6 +135,7 @@ class ApiClientConfig {
     required String baseUrl,
     required Future<String?> Function() getAccessToken,
     Future<bool> Function()? refreshToken,
+    String? Function()? sessionId,
     Map<String, String> extraHeaders = const {},
     Duration connectTimeout = const Duration(seconds: 30),
     String authScheme = 'Bearer',
@@ -140,6 +148,7 @@ class ApiClientConfig {
         baseUrl: baseUrl,
         getAccessToken: getAccessToken,
         refreshToken: refreshToken,
+        sessionId: sessionId,
         extraHeaders: extraHeaders,
         connectTimeout: connectTimeout,
         authScheme: authScheme,
@@ -157,6 +166,7 @@ class ApiClientConfig {
     required String baseUrl,
     required TokenStorage tokenStorage,
     Future<bool> Function()? refreshToken,
+    String? Function()? sessionId,
     Map<String, String> extraHeaders = const {},
     Duration connectTimeout = const Duration(seconds: 30),
     String authScheme = 'Bearer',
@@ -169,6 +179,7 @@ class ApiClientConfig {
         baseUrl: baseUrl,
         tokenStorage: tokenStorage,
         refreshToken: refreshToken,
+        sessionId: sessionId,
         extraHeaders: extraHeaders,
         connectTimeout: connectTimeout,
         authScheme: authScheme,
@@ -186,6 +197,7 @@ class ApiClientConfig {
   factory ApiClientConfig.test({
     required String baseUrl,
     required HttpAdapter adapter,
+    String? Function()? sessionId,
     int? maxRequestBodyBytes,
     int? maxResponseBodyBytes,
     List<Interceptor> interceptors = const [],
@@ -194,6 +206,7 @@ class ApiClientConfig {
       _build(
         baseUrl: baseUrl,
         adapter: adapter,
+        sessionId: sessionId,
         maxRequestBodyBytes: maxRequestBodyBytes,
         maxResponseBodyBytes: maxResponseBodyBytes,
         interceptors: interceptors,
@@ -208,6 +221,7 @@ class ApiClientConfig {
     TokenStorage? tokenStorage,
     Future<String?> Function()? getAccessToken,
     Future<bool> Function()? refreshToken,
+    String? Function()? sessionId,
     Map<String, String> extraHeaders = const {},
     Duration connectTimeout = const Duration(seconds: 30),
     String authScheme = 'Bearer',
@@ -222,6 +236,7 @@ class ApiClientConfig {
         tokenStorage: tokenStorage,
         getAccessToken: getAccessToken,
         refreshToken: refreshToken,
+        sessionId: sessionId,
         extraHeaders: extraHeaders,
         connectTimeout: connectTimeout,
         authScheme: authScheme,

@@ -20,6 +20,7 @@ import 'package:hive/hive.dart';
 /// Records every request that actually reached "the server".
 class _FlakyServer implements HttpAdapter {
   bool online = false;
+  bool rejectBeforeSend = false;
 
   /// Bodies the server accepted, in order — the duplicate detector.
   final List<String> accepted = [];
@@ -34,7 +35,10 @@ class _FlakyServer implements HttpAdapter {
   @override
   Future<AdapterResponse> send(AdapterRequest request) async {
     if (!online) {
-      throw const NetworkError('airplane mode');
+      if (rejectBeforeSend) {
+        throw const NetworkError('airplane mode', sent: false);
+      }
+      throw const NetworkError('connection dropped');
     }
     final path = request.url.path;
     if (request.method == 'GET') {
@@ -65,7 +69,7 @@ void main() {
   group('E2E: offline write -> reconnect -> replay', () {
     test('an atMostOnce create is never delivered twice across passes',
         () async {
-      final server = _FlakyServer();
+      final server = _FlakyServer()..rejectBeforeSend = true;
       final queue = InMemoryOfflineQueueStore();
       final client = ApiClient(
         ApiClientConfig(
@@ -107,7 +111,7 @@ void main() {
 
     test('atLeastOnce survives a failed pass; atMostOnce is not resent',
         () async {
-      final server = _FlakyServer();
+      final server = _FlakyServer()..rejectBeforeSend = true;
       final queue = InMemoryOfflineQueueStore();
       final client = ApiClient(
         ApiClientConfig(
@@ -130,6 +134,7 @@ void main() {
       expect(await queue.length, 2);
 
       // A replay attempted while STILL offline: every send fails transiently.
+      server.rejectBeforeSend = false;
       final dropped = <String>[];
       final report = await OfflineQueueReplayer(
         store: queue,
@@ -155,7 +160,7 @@ void main() {
 
     test('optimistic mutate() honours atMostOnce and rolls back when dropped',
         () async {
-      final server = _FlakyServer();
+      final server = _FlakyServer()..rejectBeforeSend = true;
       final queue = InMemoryOfflineQueueStore();
       final client = ApiClient(
         ApiClientConfig(baseUrl: 'https://api.example.com', adapter: server),
@@ -181,6 +186,7 @@ void main() {
 
       // Still offline when the replay runs: the write is abandoned, and the
       // optimistic row must be rolled back rather than left lying about.
+      server.rejectBeforeSend = false;
       await mutations.buildReplayer().replay();
 
       expect(await queue.length, 0);
@@ -350,7 +356,7 @@ void main() {
       Hive.init(dir.path);
       var box = await Hive.openBox<String>('replay_safety_queue');
       try {
-        final server = _FlakyServer(); // offline
+        final server = _FlakyServer()..rejectBeforeSend = true;
         final client = ApiClient(
           ApiClientConfig(
             baseUrl: 'https://api.example.com',

@@ -45,7 +45,7 @@ class CurlLogger extends Interceptor {
       endpoint: req.endpoint,
       queryParameters: req.options.queryParameters,
     ).toString();
-    buf.write(" '${_shellQuote(url)}'");
+    buf.write(" '${_shellQuote(_redactor.url(url))}'");
     return buf.toString();
   }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../core/api_exception.dart';
 import '../http/http_adapter.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/internal_headers.dart';
@@ -24,6 +25,7 @@ class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required this.storage,
     this.refresh,
+    this.sessionId,
     this.authScheme = 'Bearer',
     this.retryStatusCodes = const {401},
     this.headerName = 'Authorization',
@@ -31,6 +33,9 @@ class AuthInterceptor extends Interceptor {
 
   final TokenStorage storage;
   final RefreshTokenFn? refresh;
+
+  /// Non-secret login generation. Rotate on logout or account/tenant change.
+  final String? Function()? sessionId;
   final String authScheme;
   final Set<int> retryStatusCodes;
 
@@ -40,22 +45,49 @@ class AuthInterceptor extends Interceptor {
   /// never persists it.
   final String headerName;
 
-  Future<bool>? _inFlight;
+  ({String? session, String token, Future<String?> result})? _inFlight;
 
   static final _retriedKey = Object();
   static final _usedTokenKey = Object();
 
+  String? Function()? _reader(InterceptedRequest req) =>
+      sessionId ?? req.extra[sessionReaderKey] as String? Function()?;
+
+  bool _sameLogin(InterceptedRequest req) {
+    final reader = _reader(req);
+    return reader == null || req.extra[sessionIdKey] == reader();
+  }
+
+  static const _changed = RejectResult(CancelError('Session changed'));
+
   @override
   Future<InterceptorResult> onRequest(InterceptedRequest req) async {
-    // Recorded even when no token is attached: a caller may supply the header
-    // itself, and it must still be kept out of logs and the offline queue.
     req.extra[credentialHeaderKey] = headerName;
     if (!req.options.includeToken) return ProceedResult(req);
+    final reader = _reader(req);
+    if (reader != null) {
+      req.extra.putIfAbsent(sessionIdKey, reader);
+      if (!_sameLogin(req)) return _changed;
+    }
     final token = await storage.getAccessToken();
+    // A retry interceptor may restart the chain independently of a 401.
+    // Only an explicitly authorized rotation may change the request token.
+    if (!_sameLogin(req) ||
+        (req.extra.containsKey(_usedTokenKey) &&
+            req.extra[_usedTokenKey] != token)) {
+      return _changed;
+    }
+    req.extra[_usedTokenKey] = token;
     if (token != null && token.isNotEmpty) {
+      if (reader != null &&
+          (req.extra[sessionIdKey] as String?)?.trim().isNotEmpty != true) {
+        return _changed;
+      }
+      req.headers.removeWhere(
+        (name, _) => name.toLowerCase() == headerName.toLowerCase(),
+      );
       req.headers[headerName] =
           authScheme.isEmpty ? token : '$authScheme $token';
-      req.extra[_usedTokenKey] = token;
     }
     return ProceedResult(req);
   }
@@ -65,49 +97,65 @@ class AuthInterceptor extends Interceptor {
     InterceptedRequest req,
     AdapterResponse res,
   ) async {
-    if (!retryStatusCodes.contains(res.statusCode)) return ResolveResult(res);
-    if (refresh == null) return ResolveResult(res);
-    if (!req.options.includeToken) return ResolveResult(res);
-    if (req.extra[_retriedKey] == true) return ResolveResult(res);
-
-    // Concurrent-401 staleness guard: if the stored token already differs from
-    // the one this request used, another request's refresh has landed. Retry
-    // immediately with the current token instead of triggering a *second*
-    // refresh that would needlessly rotate the just-minted valid token.
     final used = req.extra[_usedTokenKey];
-    if (used != null) {
-      final current = await storage.getAccessToken();
-      if (current != null && current.isNotEmpty && current != used) {
-        return ProceedResult(_retryRequest(req));
-      }
+    if (!retryStatusCodes.contains(res.statusCode) ||
+        refresh == null ||
+        !req.options.includeToken ||
+        req.extra[_retriedKey] == true ||
+        used is! String ||
+        used.isEmpty ||
+        !_sameLogin(req)) {
+      return ResolveResult(res);
+    }
+    final current = await storage.getAccessToken();
+    if (!_sameLogin(req) || current == null || current.isEmpty) {
+      return ResolveResult(res);
     }
 
-    final ok = await _refreshOnce();
-    if (!ok) return ResolveResult(res);
-    return ProceedResult(_retryRequest(req));
-  }
+    final String? next;
+    if (current != used) {
+      // External rotation is safe only within a bound login generation.
+      // An unrelated login is otherwise indistinguishable from a refresh.
+      if (_reader(req) == null) return ResolveResult(res);
+      next = current;
+    } else {
+      next = await _refreshOnce(req, used);
+    }
+    if (!_sameLogin(req) || next == null || next.isEmpty) {
+      return ResolveResult(res);
+    }
 
-  InterceptedRequest _retryRequest(InterceptedRequest req) {
     final retry = req.copy();
     retry.extra[_retriedKey] = true;
-    // Drop the stale token so onRequest re-attaches the freshest one on the
-    // retry pass.
+    retry.extra[_usedTokenKey] = next;
     retry.headers.remove(headerName);
-    return retry;
+    return ProceedResult(retry);
   }
 
-  Future<bool> _refreshOnce() {
-    final inFlight = _inFlight;
-    if (inFlight != null) return inFlight;
-    final f = Future(() async {
+  Future<String?> _refreshOnce(InterceptedRequest req, String used) {
+    final session = req.extra[sessionIdKey] as String?;
+    final active = _inFlight;
+    if (active != null) {
+      if (active.session == session && active.token == used) {
+        return active.result;
+      }
+      // Never join or overlap refreshes from separate sessions.
+      return Future.value();
+    }
+    final result = Future<String?>(() async {
       try {
-        return await refresh!();
+        if (await storage.getAccessToken() != used || !_sameLogin(req)) {
+          return null;
+        }
+        if (!await refresh!() || !_sameLogin(req)) return null;
+        return await storage.getAccessToken();
       } catch (_) {
-        return false;
+        return null;
+      } finally {
+        _inFlight = null;
       }
     });
-    _inFlight = f;
-    f.whenComplete(() => _inFlight = null);
-    return f;
+    _inFlight = (session: session, token: used, result: result);
+    return result;
   }
 }

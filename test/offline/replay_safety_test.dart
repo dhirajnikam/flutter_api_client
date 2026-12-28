@@ -243,12 +243,16 @@ void main() {
   });
 
   group('OfflineQueueInterceptor.replaySafetyOf', () {
-    test('defaults every queued request to atLeastOnce', () async {
+    test('an unsent, unkeyed POST defaults to atMostOnce', () async {
       final store = InMemoryOfflineQueueStore();
       final client = ApiClient(
         ApiClientConfig.test(
           baseUrl: 'https://x.test',
-          adapter: _CrashingAdapter(),
+          adapter: MockAdapter()
+            ..onRequest('POST', RegExp(r'/items$'),
+                (_) async => throw const NetworkError('offline', sent: false))
+            ..onRequest('PUT', RegExp(r'/items/1$'),
+                (_) async => throw const NetworkError('offline', sent: false)),
           interceptors: [OfflineQueueInterceptor(store: store)],
         ),
       );
@@ -256,7 +260,7 @@ void main() {
       await client.post<dynamic>('/items', const {'name': 'x'});
 
       final queued = await store.peekAll();
-      expect(queued.single.replaySafety, ReplaySafety.atLeastOnce);
+      expect(queued.single.replaySafety, ReplaySafety.atMostOnce);
     });
 
     test('marks only the endpoints the callback selects', () async {
@@ -264,7 +268,11 @@ void main() {
       final client = ApiClient(
         ApiClientConfig.test(
           baseUrl: 'https://x.test',
-          adapter: _CrashingAdapter(),
+          adapter: MockAdapter()
+            ..onRequest('POST', RegExp(r'/items$'),
+                (_) async => throw const NetworkError('offline', sent: false))
+            ..onRequest('PUT', RegExp(r'/items/1$'),
+                (_) async => throw const NetworkError('offline', sent: false)),
           interceptors: [
             OfflineQueueInterceptor(
               store: store,

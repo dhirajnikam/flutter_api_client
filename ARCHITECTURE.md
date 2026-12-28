@@ -146,7 +146,7 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 |----------|----------|
 | `networkFirst` | Always hit network; cache is fallback |
 | `cacheFirst` | Serve from cache if fresh; network on miss |
-| `staleWhileRevalidate` | Serve fresh cache immediately; once stale, revalidate with the network before returning the refreshed response |
+| `staleWhileRevalidate` | For positive TTL buffered GETs, return cached data immediately and refresh stale hits in the background. Zero TTL keeps network-first fallback. |
 | `cacheOnly` | Never hit network; 504 on miss |
 
 **ETag Flow**:
@@ -156,7 +156,9 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 
 **Design Decision**: Responses the cache produces itself (hits, revalidated 304s, the `cacheOnly` 504) are a package-internal `AdapterResponse` subclass; retry, the breaker and the cache itself check that type, never a header, so an origin cannot pass itself off as the cache. The `x-fac-cache-hit` response header is still added for callers but decides nothing.
 
-**Design Decision**: Cache key is the method, the resolved URL and the request headers. Query params are part of the URL, so different params = different cache entries.
+Cache and dedup bypass bodies because custom serializers and one-shot streams cannot safely be evaluated twice. Keys retain the method and path for eviction and hash the URL from the configured query encoder, session and headers. The cache omits its ETag validator from identity. Dedup includes the validator.
+
+Background refresh starts a fresh chain with original options, checks identity again after authentication and bypasses foreground dedup. A per-interceptor set limits concurrent refreshes for one key. Failures leave the caller's stale result intact. Origin max-age limits offline reuse.
 
 **Design Decision**: The identity key (see `requestIdentityKey`) also includes the request headers — notably `Authorization`. Cached bodies must never leak across credentials, so a token refresh deliberately cold-starts the cache (and stops dedup coalescing) across the refresh boundary. The one-time re-fetch after a refresh is the accepted price of credential isolation.
 
@@ -170,7 +172,7 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 3. If no, start new request and store future
 4. On response/error, remove from in-flight map
 
-**Key**: method + URL + headers (same as cache)
+**Key**: method, encoded URL, session and headers including conditional validators
 
 **Design Decision**: Only GET and HEAD are deduplicated by default. Mutations (POST, PUT, etc.) are not safe to deduplicate.
 
@@ -178,37 +180,35 @@ delay = min(baseDelay * 2^attempt + jitter, maxDelay)
 
 **Location**: `lib/src/auth/auth_interceptor.dart`
 
-**Flow**:
+The client captures a non-secret login generation before asynchronous
+interception. Authentication checks it after token reads, around refresh and
+again before transport. The interceptor shares one refresh future among
+requests from the same generation and token. Logout, changed generations
+and unbound external token changes stop the retry. The application owns
+generation rotation and must fence its refresh writes against logout.
 
-```
-1. onRequest: Inject Authorization header
-2. onResponse: Check for 401
-3. If 401:
-   a. Acquire global refresh lock
-   b. Call refreshToken()
-   c. Update TokenStorage
-   d. Release lock
-   e. Replay original request
-4. Other waiting requests see updated token
-```
-
-**Concurrent Safety**: Only one `refreshToken()` call happens even if 10 requests receive 401 simultaneously.
-
-**Design Decision**: Global lock prevents token refresh race conditions and unnecessary refresh calls.
+Credential-bearing requests stay on the configured origin. The client checks
+the resolved destination again after interception and requests no automatic
+redirects from the adapter.
 
 ### OfflineQueueInterceptor
 
 **Location**: `lib/src/offline/offline_queue_interceptor.dart`
 
-**Flow**:
-1. On network/timeout error, check `isOnline()`
-2. If offline and method is mutating (POST/PUT/PATCH/DELETE) and not
-   multipart, enqueue (preserving query parameters and base-URL override;
-   the `Authorization` header is stripped) and fire the optional `onQueued`
-   callback
-3. Later, app runs `OfflineQueueReplayer.replay()` to deliver the queue
+**Flow**
 
-**Persistence**: Implement `OfflineQueueStore` interface to persist queue across app restarts. Also implement `PeekableOfflineQueueStore` (both built-in stores do) to get crash-safe replay: requests stay persisted until each one is individually settled, instead of being destructively drained up front.
+1. Run ordinary error handlers, including retries, before offline capture.
+2. Snapshot an eligible write with its original login generation. Reject
+   unsafe payloads and ambiguous unkeyed creates under the default policy.
+3. Check ownership before replay and dispatch. Reserve at-most-once writes
+   before sending. Atomically replace retryable attempts in built-in stores.
+4. Acknowledge success by ID. Keep terminal failures available for manual
+   reconciliation via `deadLetters()`. An archive can also contain an
+   interrupted operation with an unknown remote outcome.
+
+**Persistence** — Hive provides keyed persistence. Memory is volatile.
+Recovery-capable stores coordinate replay inside one isolate. The application
+must serialize independent processes and own any local database transaction.
 
 **Design Decision**: Read-only methods (GET, HEAD) are never enqueued because retrying them later may return different data. A store failure while enqueueing never masks the original network error. Overlapping `replay()` calls coalesce into a single pass so a chatty connectivity listener cannot double-send the queue.
 
@@ -390,7 +390,7 @@ abstract class HttpAdapter {
 **Location**: `lib/src/http/default_http_adapter.dart`
 
 Uses `package:http`:
-- Creates one `http.Client` per request (prevents cancel side effects)
+- Reuses a client by default, with request-scoped abort triggers
 - Supports progress callbacks via streamed requests
 - Handles multipart form data
 
@@ -462,7 +462,8 @@ abstract class TokenStorage {
 **CachedTokenStorage**: Wraps any `TokenStorage` with in-memory cache
 - First read hits delegate (e.g., FlutterSecureStorage)
 - Subsequent reads are synchronous from cache
-- Writes update cache + delegate asynchronously
+- Writes update memory immediately and serialize persistence with logout
+- A delayed delegate read cannot replace newer credentials or undo logout
 
 **Design Decision**: Cache layer dramatically improves performance when storage backend is slow (e.g., encrypted secure storage).
 
@@ -527,7 +528,7 @@ Aim: >90% line coverage
 
 - **Auth refresh**: Single refresh call for concurrent 401s
 - **Dedup**: Identical requests share one future
-- **Http.Client**: One per request to avoid cancel side effects
+- **Http.Client**: Shared until close, or one per request with an explicit factory
 
 ## Versioning & Compatibility
 

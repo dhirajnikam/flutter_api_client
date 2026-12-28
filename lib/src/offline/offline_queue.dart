@@ -27,6 +27,22 @@ abstract class PeekableOfflineQueueStore implements OfflineQueueStore {
   Future<List<QueuedRequest>> peekAll();
 }
 
+/// A keyed queue where enqueue replaces the same id in one operation.
+/// Failed writes must leave the previous value intact. Archived requests
+/// are excluded from peek, length and drain. Remove deletes either state.
+abstract class RecoverableOfflineQueueStore
+    implements PeekableOfflineQueueStore {
+  /// Move to a non-replayable state, including before an at-most-once send.
+  Future<void> archive(QueuedRequest request);
+
+  /// Terminal failures and interrupted at-most-once sends. Reconcile with
+  /// the server before removing or explicitly re-enqueuing an entry.
+  Future<List<QueuedRequest>> deadLetters();
+
+  /// Wrappers over the same backing store must return the same object.
+  Object get replayLock;
+}
+
 /// Default replay ordering: higher [QueuedRequest.priority] first, then oldest
 /// [QueuedRequest.createdAt] first, with [QueuedRequest.id] as a stable final
 /// tiebreak. Stores sort by this on [OfflineQueueStore.drain]; the replayer can
@@ -46,8 +62,8 @@ enum ReplaySafety {
   /// endpoints (PUT, DELETE, anything keyed by a client-supplied id).
   atLeastOnce,
 
-  /// Remove the request before sending, so an interruption loses it rather
-  /// than duplicating it. Correct for non-idempotent writes — a plain create
+  /// Reserve the request before sending. Recoverable stores archive it for
+  /// reconciliation after interruption. Legacy stores may lose it. Correct for non-idempotent writes — a plain create
   /// POST — where a duplicate record is worse than a dropped one.
   atMostOnce,
 }
@@ -67,6 +83,8 @@ class QueuedRequest {
     this.priority = 0,
     this.replaySafety = ReplaySafety.atLeastOnce,
     this.includeToken = true,
+    this.sessionId,
+    this.requiresReconciliation = false,
   });
 
   /// Unique id within the queue; also the storage key for keyed stores.
@@ -113,6 +131,13 @@ class QueuedRequest {
   /// did. `false` for a request sent with `includeToken: false`.
   final bool includeToken;
 
+  /// Opaque, non-secret owner identifier. Never use an access token here.
+  final String? sessionId;
+
+  /// Unkeyed writes persisted by older clients may have already succeeded.
+  /// A new record may be issued only after server reconciliation.
+  final bool requiresReconciliation;
+
   /// Returns a copy with [attempts] incremented by one.
   QueuedRequest withAttempt() => QueuedRequest(
         id: id,
@@ -127,10 +152,13 @@ class QueuedRequest {
         priority: priority,
         replaySafety: replaySafety,
         includeToken: includeToken,
+        sessionId: sessionId,
+        requiresReconciliation: requiresReconciliation,
       );
 
   /// JSON representation for persistent stores.
   Map<String, Object?> toJson() => {
+        if (!requiresReconciliation) 'queueVersion': 2,
         'id': id,
         'method': method,
         'endpoint': endpoint,
@@ -142,6 +170,7 @@ class QueuedRequest {
         if (baseUrlOverride != null) 'baseUrlOverride': baseUrlOverride,
         'priority': priority,
         'replaySafety': replaySafety.name,
+        if (sessionId != null) 'sessionId': sessionId,
         if (!includeToken) 'includeToken': false,
       };
 
@@ -159,6 +188,14 @@ class QueuedRequest {
   /// an entire [OfflineQueueStore.drain] (which would silently drop every
   /// other pending mutation).
   static QueuedRequest? tryFromJson(Map<String, Object?> json) {
+    final sessionId = json['sessionId'];
+    if (json.containsKey('sessionId') &&
+        (sessionId is! String || sessionId.trim().isEmpty)) {
+      return null;
+    }
+    if (json.containsKey('includeToken') && json['includeToken'] is! bool) {
+      return null;
+    }
     final id = json['id'];
     final method = json['method'];
     final endpoint = json['endpoint'];
@@ -206,6 +243,10 @@ class QueuedRequest {
     // Records written before this field existed parse as atLeastOnce, which is
     // exactly the behaviour they were queued under.
     final safetyRaw = json['replaySafety'];
+    if (json.containsKey('replaySafety') &&
+        !ReplaySafety.values.any((value) => value.name == safetyRaw)) {
+      return null;
+    }
     final replaySafety = safetyRaw == ReplaySafety.atMostOnce.name
         ? ReplaySafety.atMostOnce
         : ReplaySafety.atLeastOnce;
@@ -222,6 +263,12 @@ class QueuedRequest {
       baseUrlOverride: rawBaseUrl is String ? rawBaseUrl : null,
       priority: intOf('priority'),
       replaySafety: replaySafety,
+      sessionId: sessionId as String?,
+      requiresReconciliation: json['queueVersion'] != 2 &&
+          const {'POST', 'PATCH'}.contains(method.toUpperCase()) &&
+          !headers.entries.any((e) =>
+              e.key.toLowerCase() == 'idempotency-key' &&
+              e.value.trim().isNotEmpty),
       includeToken: json['includeToken'] != false,
     );
   }
@@ -229,12 +276,27 @@ class QueuedRequest {
 
 /// Default in-memory queue store (volatile). Replace with a persistent
 /// implementation for real offline support.
-class InMemoryOfflineQueueStore implements PeekableOfflineQueueStore {
-  final List<QueuedRequest> _items = [];
+class InMemoryOfflineQueueStore implements RecoverableOfflineQueueStore {
+  final _items = <String, QueuedRequest>{};
+  final _archived = <String, QueuedRequest>{};
+
+  @override
+  Object get replayLock => this;
+
+  @override
+  Future<void> archive(QueuedRequest request) async {
+    _archived[request.id] = request;
+    _items.remove(request.id);
+  }
+
+  @override
+  Future<List<QueuedRequest>> deadLetters() async =>
+      _archived.values.toList()..sort(compareQueuedRequests);
 
   @override
   Future<void> enqueue(QueuedRequest request) async {
-    _items.add(request);
+    _items[request.id] = request;
+    _archived.remove(request.id);
   }
 
   @override
@@ -242,18 +304,19 @@ class InMemoryOfflineQueueStore implements PeekableOfflineQueueStore {
     // Honour the OfflineQueueStore.drain contract (priority first, then oldest
     // createdAt), matching HiveOfflineQueueStore. Insertion order usually agrees
     // on createdAt, but priority and re-enqueues require an explicit sort.
-    final out = List<QueuedRequest>.from(_items)..sort(compareQueuedRequests);
+    final out = _items.values.toList()..sort(compareQueuedRequests);
     _items.clear();
     return out;
   }
 
   @override
   Future<List<QueuedRequest>> peekAll() async =>
-      List<QueuedRequest>.from(_items)..sort(compareQueuedRequests);
+      _items.values.toList()..sort(compareQueuedRequests);
 
   @override
   Future<void> remove(String id) async {
-    _items.removeWhere((r) => r.id == id);
+    _items.remove(id);
+    _archived.remove(id);
   }
 
   @override

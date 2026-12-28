@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import '../../core/api_exception.dart';
@@ -37,16 +38,74 @@ class CacheInterceptor extends Interceptor {
     return override is CachePolicy ? override : defaultPolicy;
   }
 
+  final _refreshing = <String>{};
+
+  Future<void> _refresh(String key, CacheRefresh refresh) async {
+    if (!_refreshing.add(key)) return;
+    try {
+      await refresh(key);
+    } catch (_) {
+      // The caller already has a stale response. Allow a later read to retry.
+    } finally {
+      _refreshing.remove(key);
+    }
+  }
+
+  // This is an application cache with offline fallback. Conservatively
+  // decline representations requiring validation or private handling.
+  bool _restricted(Map<String, String> headers) {
+    final control = headerValue(headers, 'cache-control') ?? '';
+    return control.toLowerCase().split(',').any((part) => const {
+          'no-store',
+          'no-cache',
+          'private',
+          'must-revalidate'
+        }.contains(part.split('=').first.trim()));
+  }
+
+  bool _bypass(InterceptedRequest req) =>
+      req.isMultipart || req.data != null || _restricted(req.headers);
+
+  bool _unsafe(InterceptedRequest req, Map<String, String> headers) =>
+      _restricted(headers) ||
+      headers.keys.any((name) => isCredentialHeader(req, name)) ||
+      (headerValue(headers, 'vary') ?? '')
+          .split(',')
+          .any((v) => v.trim() == '*');
+
+  // An explicit origin lifetime bounds even offline and cacheOnly reads.
+  bool _expired(CacheEntry entry) {
+    final control = headerValue(entry.headers, 'cache-control') ?? '';
+    for (final directive in control.toLowerCase().split(',')) {
+      final fields = directive.split('=');
+      if (fields.first.trim() != 'max-age') continue;
+      final seconds = int.tryParse(fields.last.trim().replaceAll('"', '')) ?? 0;
+      final age = int.tryParse(headerValue(entry.headers, 'age') ?? '') ?? 0;
+      if (DateTime.now().difference(entry.savedAt).inSeconds + age >= seconds) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   Future<InterceptorResult> onRequest(InterceptedRequest req) async {
     final policy = _policyFor(req);
     if (policy == null) return ProceedResult(req);
 
-    final entry = await store.read(requestIdentityKey(req));
+    final key = requestIdentityKey(req);
+    final refreshIdentity = req.extra[refreshIdentityKey];
+    if (refreshIdentity != null && refreshIdentity != key) {
+      return const RejectResult(CancelError('Cache refresh identity changed'));
+    }
+    final bypass = _bypass(req);
+    if (bypass && policy.mode != CacheMode.cacheOnly) return ProceedResult(req);
+    final entry = bypass ? null : await store.read(key);
+    final usable = entry != null && !_expired(entry);
 
     switch (policy.mode) {
       case CacheMode.cacheOnly:
-        if (entry != null) return ResolveResult(_toResponse(entry));
+        if (usable) return ResolveResult(_toResponse(entry));
         return ResolveResult(
           CacheFabricatedResponse(
             statusCode: 504,
@@ -57,8 +116,17 @@ class CacheInterceptor extends Interceptor {
         );
       case CacheMode.cacheFirst:
       case CacheMode.staleWhileRevalidate:
-        if (entry != null && entry.isFresh(policy.ttl)) {
-          return ResolveResult(_toResponse(entry));
+        if (usable && refreshIdentity == null) {
+          if (entry.isFresh(policy.ttl)) {
+            return ResolveResult(_toResponse(entry));
+          }
+          final refresh = req.extra[refreshCallbackKey];
+          if (policy.mode == CacheMode.staleWhileRevalidate &&
+              policy.ttl > Duration.zero &&
+              refresh is CacheRefresh) {
+            unawaited(_refresh(key, refresh));
+            return ResolveResult(_toResponse(entry));
+          }
         }
       case CacheMode.networkFirst:
         break;
@@ -74,7 +142,7 @@ class CacheInterceptor extends Interceptor {
     AdapterResponse res,
   ) async {
     final policy = _policyFor(req);
-    if (policy == null) return ResolveResult(res);
+    if (policy == null || _bypass(req)) return ResolveResult(res);
     // A streaming body is not buffered, so there is nothing to cache.
     if (res.bodyStream != null) return ResolveResult(res);
     // Re-writing a response we served ourselves would refresh savedAt on every
@@ -84,6 +152,8 @@ class CacheInterceptor extends Interceptor {
     if (isCacheFabricated(res)) return ResolveResult(res);
 
     final key = requestIdentityKey(req);
+    final unsafe = _unsafe(req, res.headers);
+    if (unsafe) await store.delete(key);
     if (res.statusCode == 304) {
       final entry = await store.read(key);
       if (entry == null) {
@@ -102,7 +172,11 @@ class CacheInterceptor extends Interceptor {
       final refreshed = CacheEntry(
         key: entry.key,
         statusCode: entry.statusCode,
-        headers: entry.headers,
+        headers: {
+          for (final h in entry.headers.entries)
+            if (headerValue(res.headers, h.key) == null) h.key: h.value,
+          ...res.headers,
+        },
         bodyBytes: entry.bodyBytes,
         savedAt: DateTime.now(),
         etag: headerValue(res.headers, 'etag') ?? entry.etag,
@@ -110,7 +184,7 @@ class CacheInterceptor extends Interceptor {
       await store.write(refreshed);
       return ResolveResult(_toResponse(refreshed));
     }
-    if (res.statusCode >= 200 && res.statusCode < 300) {
+    if (!unsafe && res.statusCode >= 200 && res.statusCode < 300) {
       await store.write(
         CacheEntry(
           key: key,
@@ -134,12 +208,15 @@ class CacheInterceptor extends Interceptor {
     // Every read-through mode degrades to the last-known-good body when the
     // network is unreachable. cacheOnly never reaches the network.
     if (policy == null ||
+        _bypass(req) ||
         policy.mode == CacheMode.cacheOnly ||
         !error.isTransient) {
       return RejectResult(error);
     }
     final entry = await store.read(requestIdentityKey(req));
-    if (entry != null) return ResolveResult(_toResponse(entry));
+    if (entry != null && !_expired(entry)) {
+      return ResolveResult(_toResponse(entry));
+    }
     return RejectResult(error);
   }
 
@@ -151,8 +228,8 @@ class CacheInterceptor extends Interceptor {
 
   /// Drops every cached entry whose identity key satisfies [test].
   ///
-  /// Cache keys are `requestIdentityKey` values — `METHOD url` followed by the
-  /// sorted request headers (the credential as a digest) — so they cannot
+  /// Cache keys are `requestIdentityKey` values — `METHOD path` followed by a
+  /// digest of URL, session and headers — so they cannot
   /// practically be reconstructed by hand and a plain `delete(key)` is unusable
   /// from application code. Match on the key text instead:
   ///
@@ -180,15 +257,12 @@ class CacheInterceptor extends Interceptor {
   ///
   /// The common case behind [evictWhere]: invalidate one list endpoint after a
   /// write without clearing the whole store. Matching is a substring test over
-  /// the key's `METHOD url` prefix, so it catches the endpoint regardless of
+  /// the key's `METHOD path` prefix, so it catches the endpoint regardless of
   /// base URL, query string, or which credentials cached it.
   ///
   /// Returns the number of entries removed.
-  Future<int> evictEndpoint(String endpoint) =>
-      // ponytail: substring match, not URL parsing. Upgrade to a parsed-path
-      // comparison if an endpoint name ever collides with a query value.
-      evictWhere((key) {
-        // Only the first line is `METHOD url`; the rest are headers, whose
+  Future<int> evictEndpoint(String endpoint) => evictWhere((key) {
+        // Only the first line is `METHOD path`; the rest are headers, whose
         // values must not be able to trigger an eviction.
         final newline = key.indexOf('\n');
         final firstLine = newline == -1 ? key : key.substring(0, newline);

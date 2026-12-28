@@ -55,7 +55,8 @@ class PrettyLogger extends Interceptor {
   @override
   Future<InterceptorResult> onRequest(InterceptedRequest req) async {
     final buf = StringBuffer();
-    buf.writeln(_c(_cyan, '┌─── ${req.method} ${req.endpoint} ───'));
+    buf.writeln(
+        _c(_cyan, '┌─── ${req.method} ${_redactor.url(req.endpoint)} ───'));
     req.headers.forEach((k, v) {
       buf.writeln(_c(_grey, '│ $k: ${_redactor.requestHeader(req, k, v)}'));
     });
@@ -76,7 +77,8 @@ class PrettyLogger extends Interceptor {
     final color = res.statusCode >= 200 && res.statusCode < 300 ? _green : _red;
     final buf = StringBuffer();
     buf.writeln(
-      _c(color, '┌─── ${res.statusCode} ${req.method} ${req.endpoint} ───'),
+      _c(color,
+          '┌─── ${res.statusCode} ${req.method} ${_redactor.url(req.endpoint)} ───'),
     );
     res.headers.forEach((k, v) {
       buf.writeln(_c(_grey, '│ $k: ${_redactor.header(k, v)}'));
@@ -105,7 +107,12 @@ class PrettyLogger extends Interceptor {
     InterceptedRequest req,
     ApiException error,
   ) async {
-    printer(_c(_red, '✗ ${req.method} ${req.endpoint}: $error'));
+    // Transport exceptions can embed a complete URL, including credentials.
+    final detail = error.toString().contains(RegExp(r'[?@#]'))
+        ? error.runtimeType.toString()
+        : error.toString();
+    printer(
+        _c(_red, '✗ ${req.method} ${_redactor.url(req.endpoint)}: $detail'));
     return RejectResult(error);
   }
 }

@@ -13,6 +13,7 @@ class AdapterRequest {
     this.body,
     this.formData,
     this.isMultipart = false,
+    this.followRedirects = true,
     required this.timeout,
     this.cancelToken,
     this.onSendProgress,
@@ -40,13 +41,16 @@ class AdapterRequest {
   /// Whether to send the request as `multipart/form-data`.
   final bool isMultipart;
 
-  /// Deadline for the whole send/receive.
+  /// Custom adapters must honor false to avoid forwarding credentials.
+  final bool followRedirects;
+
+  /// Time to response headers, then maximum idle time between body chunks.
   final Duration timeout;
 
   /// Token that aborts this request when cancelled.
   final CancelToken? cancelToken;
 
-  /// Called as request body bytes are sent.
+  /// Called as the transport consumes request bytes, before server acknowledgement.
   final ProgressCallback? onSendProgress;
 
   /// Called as response body bytes are received.
@@ -105,4 +109,13 @@ abstract interface class StreamingHttpAdapter {
   /// Sends [request] and returns a response whose body is delivered
   /// incrementally via [AdapterResponse.bodyStream].
   Future<AdapterResponse> sendStreaming(AdapterRequest request);
+}
+
+/// Stop reading discarded responses, which may be endless event streams.
+Future<void> discardBody(AdapterResponse response) async {
+  try {
+    await response.bodyStream?.listen(null, onError: (Object _) {}).cancel();
+  } catch (_) {
+    // A consumed stream or failed cleanup must not mask the original failure.
+  }
 }

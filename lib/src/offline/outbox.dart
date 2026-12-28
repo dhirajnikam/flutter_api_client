@@ -1,7 +1,11 @@
+import 'dart:convert';
+
+import '../core/headers.dart';
 import '../core/form_data.dart';
 import '../core/request_options.dart';
 import '../interceptors/interceptor.dart';
 import '../interceptors/internal_headers.dart';
+import '../interceptors/logging/redaction.dart';
 import '../interceptors/seeded_extra.dart';
 import 'offline_queue.dart';
 
@@ -18,11 +22,44 @@ const Set<String> offlineWriteMethods = {'POST', 'PUT', 'PATCH', 'DELETE'};
 Object? sendableBody(String method, Object? body) =>
     const {'GET', 'DELETE'}.contains(method.toUpperCase()) ? null : body;
 
+/// Unkeyed creates and partial updates must not be replayed after a
+/// possibly successful send. The server must enforce any key we rely on.
+ReplaySafety defaultSafety(String method, Map<String, String> headers) {
+  final keyed =
+      headerValue(headers, 'Idempotency-Key')?.trim().isNotEmpty ?? false;
+  return keyed || const {'PUT', 'DELETE'}.contains(method.toUpperCase())
+      ? ReplaySafety.atLeastOnce
+      : ReplaySafety.atMostOnce;
+}
+
+final _sensitiveNames = {
+  for (final name in {...defaultRedactHeaders, ...defaultRedactBodyKeys})
+    normalizeBodyKey(name),
+  'idtoken',
+  'sessionid',
+  'signature',
+  'xamzsignature',
+  'xaccesstoken',
+};
+
+bool _sensitive(String key) => _sensitiveNames.contains(normalizeBodyKey(key));
+
+bool _containsSecret(Object? value) {
+  if (value is Map<String, dynamic>) {
+    return value.keys.any(_sensitive) || value.values.any(_containsSecret);
+  }
+  return value is List && value.any(_containsSecret);
+}
+
+bool _unsafeUrl(String value) {
+  final uri = Uri.parse(value);
+  return uri.userInfo.isNotEmpty || uri.queryParameters.keys.any(_sensitive);
+}
+
 int _seq = 0;
 
 /// Builds the record persisted for a write that could not be sent, or `null`
-/// when it cannot be queued: a multipart payload (streams/files) cannot be
-/// serialized into the queue or faithfully replayed later.
+/// for known secrets, opaque bodies and payloads that cannot round-trip as JSON.
 ///
 /// The credential header is never persisted (a replay attaches a fresh
 /// token), and neither are internal `x-fac-*` headers. [baseUrlOverride]
@@ -34,6 +71,7 @@ QueuedRequest? captureWrite({
   required Map<String, String> headers,
   bool Function(String name)? isCredential,
   bool includeToken = true,
+  String? sessionId,
   required Object? body,
   bool isMultipart = false,
   required Map<String, dynamic>? queryParameters,
@@ -41,7 +79,31 @@ QueuedRequest? captureWrite({
   required int priority,
   required ReplaySafety replaySafety,
 }) {
-  if (isMultipart || body is FormData) return null;
+  if (isMultipart || body is FormData || body is List<int>) return null;
+  // Snapshot JSON so subsequent caller mutations cannot inject credentials
+  // into a checked in-memory record. Never replay a redacted payload.
+  try {
+    if (_unsafeUrl(endpoint) ||
+        (baseUrlOverride != null && _unsafeUrl(baseUrlOverride))) {
+      return null;
+    }
+    if (queryParameters != null) {
+      queryParameters =
+          jsonDecode(jsonEncode(queryParameters)) as Map<String, dynamic>;
+      if (_containsSecret(queryParameters)) return null;
+    }
+    if (body != null) {
+      if (body is String) {
+        if (_containsSecret(jsonDecode(body))) return null;
+      } else {
+        body = jsonDecode(jsonEncode(body));
+        if (_containsSecret(body)) return null;
+      }
+    }
+  } catch (_) {
+    // Custom toJson implementations may throw arbitrary errors.
+    return null;
+  }
   final now = DateTime.now();
   return QueuedRequest(
     // The sequence keeps ids unique when two writes to the same endpoint land
@@ -52,9 +114,7 @@ QueuedRequest? captureWrite({
     endpoint: endpoint,
     headers: stripInternalHeaders(headers)
       ..removeWhere(
-        (name, _) =>
-            name.toLowerCase() == 'authorization' ||
-            (isCredential?.call(name) ?? false),
+        (name, _) => _sensitive(name) || (isCredential?.call(name) ?? false),
       ),
     body: body,
     createdAt: now,
@@ -63,6 +123,7 @@ QueuedRequest? captureWrite({
     priority: priority,
     replaySafety: replaySafety,
     includeToken: includeToken,
+    sessionId: sessionId,
   );
 }
 

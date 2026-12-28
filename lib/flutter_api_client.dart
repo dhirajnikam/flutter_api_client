@@ -90,7 +90,7 @@ export 'src/auth/token_storage.dart';
 
 // HTTP
 export 'src/http/default_http_adapter.dart';
-export 'src/http/http_adapter.dart';
+export 'src/http/http_adapter.dart' hide discardBody;
 export 'src/http/http_stream_response.dart';
 export 'src/http/mock_adapter.dart';
 

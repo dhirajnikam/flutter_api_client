@@ -67,8 +67,8 @@ abstract class CacheStore {
 abstract class EnumerableCacheStore implements CacheStore {
   /// Every key currently held.
   ///
-  /// Keys are `requestIdentityKey` values — `METHOD url` followed by the
-  /// sorted request headers — so callers generally cannot reconstruct one by
+  /// Keys are `requestIdentityKey` values — `METHOD path` followed by a
+  /// digest of URL, session and sorted request headers — so callers generally cannot reconstruct one by
   /// hand; matching on the key text is the practical way to select entries.
   Future<Iterable<String>> keys();
 }

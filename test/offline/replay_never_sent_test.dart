@@ -732,6 +732,9 @@ void main() {
               failureThreshold: 1, cooldown: const Duration(hours: 1)),
         ],
       ));
+      // Trip the breaker first. A failed transport of the POST itself
+      // would be ambiguous and cannot be queued under at-most-once.
+      await client.get<dynamic>('trip');
       final m =
           OfflineMutations(client: client, store: InMemoryOfflineQueueStore());
       await m.mutate<dynamic>('POST', 'todos', {'t': 1},

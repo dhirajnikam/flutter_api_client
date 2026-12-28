@@ -27,6 +27,10 @@ ApiClient buildSyncClient(
       OfflineQueueInterceptor(
         store: store,
         onQueued: onQueued,
+        // JSONPlaceholder simulates writes, so this demo tolerates duplicates.
+        // For real orders use a stable, server-enforced Idempotency-Key
+        // from the first attempt and leave the default safety policy enabled.
+        replaySafetyOf: (_) => ReplaySafety.atLeastOnce,
         // An order must reach the server before the items that refer to it.
         priorityOf: (req) => req.endpoint == 'posts' ? 10 : 0,
       ),

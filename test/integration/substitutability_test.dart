@@ -359,7 +359,8 @@ void main() {
   group('LSP: OfflineQueueStore substitutability', () {
     test('a custom queue store captures a failed mutation while offline',
         () async {
-      final adapter = _FailingAdapter(const NetworkError('offline'));
+      final adapter =
+          _FailingAdapter(const NetworkError('offline', sent: false));
       final store = _CountingQueueStore();
       final client = ApiClient(
         ApiClientConfig.test(

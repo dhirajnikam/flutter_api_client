@@ -297,6 +297,7 @@ result.when(
 | `baseUrl` | `String` | required | Base URL prepended to every endpoint |
 | `tokenStorage` | `TokenStorage?` | — | Persistent token source (preferred) |
 | `getAccessToken` | `Future<String?> Function()?` | — | Callback token source (alternative to `tokenStorage`) |
+| `sessionId` | `String? Function()?` | — | Non-secret login generation for account isolation and offline replay |
 | `refreshToken` | `Future<bool> Function()?` | — | Called once on 401 before retry |
 | `extraHeaders` | `Map<String, String>` | `{}` | Headers added to every request |
 | `connectTimeout` | `Duration` | 30 s | Default request timeout |
@@ -677,27 +678,49 @@ final storage = CachedTokenStorage(SecureTokenStorage());
 // Force the next read to hit the delegate again (e.g., after logout elsewhere)
 storage.clearCache();
 
-// Update cache + delegate immediately
+// Update memory now and enqueue persistence
 await storage.setAccessToken('new-jwt');
 await storage.setRefreshToken('new-refresh-jwt');
 ```
 
+Use `await storage.clear()` to sign out. It hides both tokens immediately and
+orders the persistent clear between earlier writes and the next login. If it
+fails, retry the clear. The disk may still contain credentials. Calling
+`clearCache()` only invalidates memory and can reload those credentials.
+
 ### Concurrent-safe 401 refresh
 
-When multiple requests simultaneously receive `401`, exactly **one**
-`refreshToken` call is made. All other requests wait on the same future
-and replay with the new token automatically:
+Concurrent 401s for the same login and access token share one in-flight
+refresh per auth interceptor. Give each login a unique, non-secret generation,
+keep it stable across token renewal and invalidate it on logout or tenant
+switch. Return null while signed out. Persist the generation alongside session
+state if pending work must survive restart. Never use a bearer token as an ID.
 
 ```dart
-ApiClientConfig(
+final storage = CachedTokenStorage(SecureTokenStorage());
+final config = ApiClientConfig(
   baseUrl: 'https://api.example.com',
-  tokenStorage: CachedTokenStorage(SecureTokenStorage()),
+  tokenStorage: storage,
+  sessionId: () => authService.loginGeneration,
   refreshToken: () async {
-    final newToken = await authService.refresh(); // called exactly once
-    return newToken != null;
+    final login = authService.loginGeneration;
+    if (login == null) return false;
+    final next = await authService.refresh(); // separate, refresh-free client
+    if (next == null || login != authService.loginGeneration) return false;
+    await storage.setAccessToken(next);
+    return login == authService.loginGeneration;
   },
-)
+);
 ```
+
+The callback owns credential writes. Guard them against a concurrent logout.
+Without `sessionId`, external token replacement surfaces the original 401,
+and the client must trust successful refresh callbacks to preserve identity.
+
+Use a separate client for each credential-bearing origin. Changing scheme,
+host or port with credentials returns a `CancelError`. Automatic redirects are
+disabled for recognized credentials. Custom adapters must honor
+`AdapterRequest.followRedirects`, including for custom auth headers.
 
 ---
 
@@ -714,12 +737,8 @@ Pass interceptors to `ApiClientConfig.interceptors`. They run in
 > dedup, followers are released on the pre-retry failure and re-issue
 > independently (still correct, just more network hits).
 >
-> Place `OfflineQueueInterceptor` **before** `RetryInterceptor` too, if your
-> retry policy retries writes (`safeMethods` including `PUT`/`DELETE`/…). Then
-> only the final failure is queued. With retry ahead of it, a failed attempt is
-> queued once and the copy is removed if a later attempt reaches the server, but
-> a sync pass during the retry backoff, a cancel during the backoff, or a
-> drain-only store can still leave that copy to be sent.
+> Offline capture runs after ordinary error handlers, regardless of registration
+> order. A retry in progress no longer exposes an intermediate queued copy.
 
 Each interceptor overrides one or more of:
 
@@ -805,7 +824,7 @@ implement the `CacheStore` interface.
 |---|---|
 | `cacheFirst` | Serve from cache if fresh. Fall back to network; update cache. |
 | `networkFirst` | Always hit network first; update cache on 2xx. Return stale cache only if network fails. |
-| `staleWhileRevalidate` | If a cached entry exists and TTL is still valid, return it immediately. Once the TTL has expired, the interceptor performs a conditional network revalidation before serving the new response. |
+| `staleWhileRevalidate` | With a positive TTL, buffered GETs return a cached entry immediately. Stale hits trigger one background refresh per identity per interceptor. See below for zero TTL. |
 | `cacheOnly` | Only serve from cache. Returns status 504 on a cache miss. |
 
 ```dart
@@ -857,15 +876,23 @@ await client.post('todos', newTodo);
 await cache.evictEndpoint('/todos'); // the list is stale now — refetch next read
 
 // Or match the key text yourself for anything more specific:
-await cache.evictWhere((key) => key.contains('/todos') && key.contains('done=1'));
+await cache.evictWhere((key) => key.startsWith('GET /todos/'));
 ```
 
-Both return the number of entries removed. Cache keys are request-identity
-strings (`METHOD url` plus the sorted request headers, including
-`Authorization`), so they cannot practically be reconstructed by hand —
-matching on the key text is the intended way to select entries.
-`evictEndpoint` matches only the `METHOD url` line, so a header value can
-never trigger an eviction.
+Both return the number of entries removed. Keys expose `METHOD path` for
+eviction. The digest covers the resolved URL (including the encoded query),
+session and headers. Query and header predicates no longer match.
+Clear old persistent caches on upgrade to remove legacy keys. Keep secrets
+out of URL paths. A digest does not encrypt response data. Use encrypted
+storage for sensitive content and disable caching for credential endpoints.
+
+Cache and dedup skip requests with bodies, including multipart. Put custom
+identity-changing interceptors before both. Use deterministic query encoders.
+The cache skips responses marked `no-store`, `no-cache`, `private` or
+`must-revalidate`, those with `Vary: *` and common credential headers such as
+`Set-Cookie`. An explicit `max-age` bounds reuse even offline. This application
+cache implements a subset of HTTP caching semantics. Set `Cache-Control:
+no-store` on sensitive responses and isolate sessions when using ambient cookies.
 
 Selective eviction needs to enumerate the store, so it requires an
 `EnumerableCacheStore` — both built-in stores are. A custom store that
@@ -884,8 +911,8 @@ to the last-known-good body offline.
 ### `DedupInterceptor`
 
 Coalesces identical in-flight requests so the network is only hit once.
-All callers that issued the same method + URL while the first request was
-in-flight receive the identical `AdapterResponse` object.
+Matching bodyless requests share the buffered response when their URL,
+method, session and headers agree.
 
 ```dart
 DedupInterceptor()                                    // GET + HEAD (default)
@@ -922,8 +949,12 @@ retry is skipped. Use for public endpoints such as login.
 
 ### `OfflineQueueInterceptor`
 
-Captures mutating requests that fail with `NetworkError` or `TimeoutError`
-while the device is offline and stores them for later replay.
+Captures eligible failed writes after recovery handlers finish. See the
+[before/after specification](BEFORE_AFTER_SPEC.md) and [migration steps](MIGRATION.md).
+Configure `ApiClientConfig(sessionId: () => currentLoginGeneration, ...)`
+for authenticated replay. Use a unique non-secret value that survives app
+restarts within one login. Rotate it on logout, account or tenant change.
+Do not assign a new owner to an old write.
 
 ```dart
 final box = await Hive.openBox<String>('offline_queue');
@@ -961,35 +992,22 @@ final report = await OfflineQueueReplayer(
 print(report); // succeeded / reEnqueued / deadLettered counts
 ```
 
-The replayer processes the queue in priority-then-`createdAt` order and re-issues each
-request through `client`, so a fresh `Authorization` token is attached
-automatically. A request that fails transiently (network/timeout) is
-re-enqueued with an incremented attempt count; once it reaches `maxAttempts`
-it is dead-lettered instead of looping forever. A failure that never sent the
-request (`NetworkError.sent == false`) is re-enqueued without using up an
-attempt; pass `neverSentMaxAge` to dead-letter such a request once it has been
-queued that long, instead of keeping it until the host comes back. The age is
-measured from when the request was queued, so a write queued during a long
-offline spell can expire on its first never-sent replay. A request
-the server actually
-rejects (a non network/timeout error) is dropped, and the optional
-`onDeadLetter` callback tells you about every drop.
+The replayer processes eligible records by priority and creation time.
+Records from other sessions stay pending. Failed at-least-once sends consume
+an attempt on ambiguous network failures, HTTP 429 or 503. A proven pre-send
+failure consumes no attempt. Set `neverSentMaxAge` to bound that case.
+Schedule subsequent passes in accordance with the service's rate limits.
 
-Replay is crash-safe with the built-in stores: they implement
-`PeekableOfflineQueueStore`, so requests stay persisted until each one is
-individually settled — a crash mid-replay cannot lose the not-yet-sent tail.
-(Delivery is at-least-once by default: a crash between a send and its removal
-replays that one request again on the next pass — see
-[Replay safety](#replay-safety--at-least-once-vs-at-most-once) to opt out
-per request.) Custom stores that only implement
-`OfflineQueueStore` keep the original drain-based behaviour; implement
-`peekAll()` to opt into crash-safe replay. Overlapping `replay()` calls are
-coalesced into a single pass, so wiring it to a chatty connectivity listener
-cannot double-send the queue.
+Hive replaces pending attempts by ID and archives terminal failures. Inspect
+`await store.deadLetters()` when idle and reconcile each outcome with the
+server before restoring or removing a record. The in-memory store offers
+the same interface but loses its contents at process exit. Use one replay
+owner across isolates. For custom storage implement `RecoverableOfflineQueueStore`
+with atomic keyed updates. Drain-only implementations can still lose work.
 
-Queued requests retain ordinary request headers, but the interceptor drops the
-`Authorization` header before persisting so replay uses the current token
-instead of a stale one.
+Capture strips known credential headers and skips recognized secrets and
+opaque payloads. Encrypt sensitive storage and restrict offline capture to
+approved endpoints. The package cannot infer every sensitive field.
 
 Pass the *same* client the interceptor is attached to — the replay needs its
 auth, base URL, and interceptor chain. A replay that fails while the device is
@@ -1060,8 +1078,8 @@ OfflineQueueInterceptor(
 
 | Mode | Behaviour | Use for |
 |------|-----------|---------|
-| `atLeastOnce` (default) | Stays persisted until the send settles; an interruption resends it | Idempotent writes — PUT, DELETE, client-supplied ids |
-| `atMostOnce` | Removed *before* the send; an interruption drops it | Non-idempotent writes — a plain create POST |
+| `atLeastOnce` | Stays persisted until the send settles; an interruption resends it | Idempotent writes — PUT, DELETE, client-supplied ids |
+| `atMostOnce` | Reserved in the built-in archive before transport for manual reconciliation | Non-idempotent writes — a plain create POST |
 
 An `atMostOnce` request that fails transiently is **dead-lettered rather than
 retried**: a network failure mid-send is ambiguous — the write may already have
@@ -1073,10 +1091,12 @@ reopening, such a write therefore stays queued until the circuit lets a request
 through. The write is not lost silently; a dead-lettered one is reported through
 `onDeadLetter` so you can surface it or re-submit deliberately.
 
-The default is `atLeastOnce`, so existing behaviour is unchanged and records
-queued by earlier versions replay exactly as they did before. Setting the mode
-per request means one non-idempotent endpoint no longer forces the whole queue
-onto the lossy path.
+Automatic capture defaults to at-least-once for PUT, DELETE and writes with
+a nonempty `Idempotency-Key`. Unkeyed POST and PATCH default to at-most-once
+and enter the queue only on proven pre-send failure. An ambiguous original
+send returns a failure. Reconcile before resubmitting. Supply the same
+server-enforced key from the first attempt for operations requiring replay.
+Manually constructed `QueuedRequest` objects still default to at-least-once.
 
 ### `OfflineMutations` — optimistic local updates
 
@@ -1095,7 +1115,7 @@ final result = await mutations.mutate<Todo>(
 ```
 
 - **Online** → sent normally, `apply` kept.
-- **Offline** (`NetworkError`/`TimeoutError`) → queued for replay, `apply` kept,
+- **Eligible offline failure** → queued for replay, `apply` kept,
   result is a `Failure` carrying the network error.
 - **Server rejects it** (non-transient) → `rollback` runs immediately.
 - **Dead-lettered during replay** → `rollback` runs then.
@@ -1103,10 +1123,12 @@ final result = await mutations.mutate<Todo>(
 The package never touches your data — it only calls your closures, so it works
 with any store (Hive, Isar, Drift, Bloc, Riverpod, a plain map).
 
-> **Restart caveat:** `rollback` closures live in memory. A write queued in one
-> run and dead-lettered after a restart has no rollback to call. If you need
-> restart-durable rollback, have `apply` write a "pending" marker your startup
-> reconciles (Dart can't serialize closures).
+Rollback closures live in memory. On failed persistence, `mutate` removes
+the closure, compensates the local edit if possible and propagates the error.
+Local compensation cannot undo a server commit. For durable edits call
+`enqueueAtomically` with a callback that writes both your local change and
+the supplied request in one transaction in your queue database. Reconcile
+pending IDs on startup and after replay.
 
 ### Replay on reconnect
 
@@ -1283,9 +1305,11 @@ PrettyLogger(
 
 A single `CancelToken` can be bound to multiple requests. `cancel()` causes
 every associated request to complete with `CancelError` without disturbing
-unrelated ones. With the default `DefaultHttpAdapter`, request-owned
-`package:http` clients are also closed on cancel; shared injected clients are
-not.
+unrelated ones. The default adapter reuses its HTTP client and aborts
+individual requests on supported transports. Call `client.close()` when the
+client is no longer needed. For per-request ownership, pass a `clientFactory`
+to `DefaultHttpAdapter`. Custom clients must support abort triggers for
+cancellation to interrupt I/O.
 
 ```dart
 final token = CancelToken();
@@ -1321,6 +1345,11 @@ afterToken.addListener((err) => print(err.message)); // fires synchronously
 ---
 
 ## Multipart / file upload
+
+Upload progress measures bytes consumed by the HTTP transport. A browser or
+proxy may buffer them. Wait for the server response before reporting success.
+Streaming downloads use the request timeout for inactivity while listening.
+Cancel the subscription when you stop consuming a stream.
 
 ```dart
 import 'package:http/http.dart' as http;

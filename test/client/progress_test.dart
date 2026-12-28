@@ -15,6 +15,8 @@ class _ChunkedClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Consume the upload as a real HTTP client would.
+    await request.finalize().drain<void>();
     final total = chunks.fold<int>(0, (s, c) => s + c.length);
     final controller = StreamController<List<int>>();
     () async {

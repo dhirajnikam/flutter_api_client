@@ -47,7 +47,7 @@ void main() {
       final db = _FakeLocalDb();
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/todos$'), (_) async {
-        throw const NetworkError('offline');
+        throw const NetworkError('offline', sent: false);
       });
       final store = InMemoryOfflineQueueStore();
       final mutations = OfflineMutations(client: _client(mock), store: store);
@@ -94,13 +94,14 @@ void main() {
     test('does not persist the Authorization header', () async {
       final mock = MockAdapter();
       mock.onRequest('PUT', RegExp(r'/todos/1$'), (_) async {
-        throw const NetworkError('offline');
+        throw const NetworkError('offline', sent: false);
       });
       final store = InMemoryOfflineQueueStore();
       final client = ApiClient(ApiClientConfig(
         baseUrl: 'https://api.example.com',
         adapter: mock,
         tokenStorage: MemoryTokenStorage(accessToken: 'jwt'),
+        sessionId: () => 'login-1',
       ));
       final mutations = OfflineMutations(client: client, store: store);
 
@@ -125,7 +126,7 @@ void main() {
           () async {
         final mock = MockAdapter()
           ..onRequest('POST', RegExp(r'/todos$'), (_) async {
-            throw const NetworkError('offline');
+            throw const NetworkError('offline', sent: false);
           });
         final mutationStore = InMemoryOfflineQueueStore();
         final interceptorStore =
@@ -151,7 +152,7 @@ void main() {
     test('never marks the caller\'s own options as outbox-owned', () async {
       final mock = MockAdapter()
         ..onRequest('POST', RegExp(r'/todos$'), (_) async {
-          throw const NetworkError('offline');
+          throw const NetworkError('offline', sent: false);
         });
       final mutationStore = InMemoryOfflineQueueStore();
       final interceptorStore = InMemoryOfflineQueueStore();
@@ -174,7 +175,7 @@ void main() {
     test('queues extraHeaders and never an x-fac-* header', () async {
       final mock = MockAdapter()
         ..onRequest('POST', RegExp(r'/todos$'), (_) async {
-          throw const NetworkError('offline');
+          throw const NetworkError('offline', sent: false);
         });
       final store = InMemoryOfflineQueueStore();
       await OfflineMutations(client: _client(mock), store: store)
@@ -227,7 +228,7 @@ void main() {
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/todos$'), (_) async {
         call++;
-        if (call == 1) throw const NetworkError('offline');
+        if (call == 1) throw const NetworkError('offline', sent: false);
         return _json(400, {'e': 'nope'});
       });
       final mutations = OfflineMutations(client: _client(mock), store: store);
@@ -253,7 +254,7 @@ void main() {
       final mock = MockAdapter();
       mock.onRequest('POST', RegExp(r'/todos$'), (_) async {
         call++;
-        if (call == 1) throw const NetworkError('offline');
+        if (call == 1) throw const NetworkError('offline', sent: false);
         return _json(200, {'id': 't1'});
       });
       final mutations = OfflineMutations(client: _client(mock), store: store);
