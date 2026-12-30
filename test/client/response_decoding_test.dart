@@ -51,6 +51,17 @@ class _Latin1Charset implements Charset {
   List<int> encode(String s) => latin1.encode(s);
 }
 
+/// Codec that unwraps a `{"data": ...}` envelope, dropping anything else.
+class _EnvelopeUnwrappingCodec implements ResponseJsonCodec {
+  const _EnvelopeUnwrappingCodec();
+
+  @override
+  Object? decode(String source) {
+    final full = jsonDecode(source);
+    return full is Map<String, dynamic> ? full['data'] : full;
+  }
+}
+
 void main() {
   // =========================================================================
   // HTTP STATUS MATRIX. 4xx/5xx/3xx must all become typed HttpError
@@ -246,6 +257,64 @@ void main() {
 
     test('JSON object is not classified as HTML', () {
       expect(handler.isHtmlOrTextResponse('{"a":1}'), false);
+    });
+  });
+
+  group('ResponseHandler — error message extraction', () {
+    AdapterResponse resp(String body, {int statusCode = 400}) =>
+        AdapterResponse(
+          statusCode: statusCode,
+          headers: const {'content-type': 'application/json'},
+          bodyBytes: Uint8List.fromList(utf8.encode(body)),
+        );
+
+    test('message is a List -> joined with ", "', () {
+      const handler = ResponseHandler();
+      final msg = handler.handleResponse(
+          resp('{"message":["must not be blank","too short"]}'));
+      expect(msg, 'must not be blank, too short');
+    });
+
+    test('message is a Map -> field errors flattened, list values joined', () {
+      const handler = ResponseHandler();
+      final msg = handler.handleResponse(
+          resp('{"message":{"field1":["must not be blank","too short"],'
+              '"field2":"generic error"}}'));
+      expect(msg, contains('field1: must not be blank, too short'));
+      expect(msg, contains('generic error'));
+      expect(msg, isNot(contains('field2:')),
+          reason: 'a non-list field value is written bare, without its key');
+    });
+
+    test('message is an empty Map -> generic fallback, not a blank string', () {
+      const handler = ResponseHandler();
+      final msg = handler.handleResponse(resp('{"message":{}}'));
+      expect(msg, 'An unexpected error occurred.');
+    });
+
+    test('decoded Map has neither message nor error -> generic message', () {
+      const handler = ResponseHandler();
+      final msg = handler.handleResponse(resp('{"other":1}'));
+      expect(msg, 'An unknown error occurred.');
+    });
+
+    test(
+        'a codec that unwraps the envelope still surfaces the message '
+        'sitting on the raw envelope', () {
+      const handler = ResponseHandler(jsonCodec: _EnvelopeUnwrappingCodec());
+      final msg = handler
+          .handleResponse(resp('{"message":"wrapped error","data":{"foo":1}}'));
+      expect(msg, 'wrapped error',
+          reason: 'decoded is {"foo":1} with no message of its own; the raw '
+              'body fallback must still find it on the envelope');
+    });
+
+    test(
+        'decoded is not a Map and the raw envelope has no message -> '
+        'falls back to decoded.toString()', () {
+      const handler = ResponseHandler(jsonCodec: _EnvelopeUnwrappingCodec());
+      final msg = handler.handleResponse(resp('{"data":[1,2,3]}'));
+      expect(msg, '[1, 2, 3]');
     });
   });
 
