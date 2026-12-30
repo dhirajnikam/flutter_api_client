@@ -66,7 +66,7 @@ class _CountingStorage implements TokenStorage {
   Future<void> setAccessToken(String? token) async {}
 
   @override
-  Future<String?> getRefreshToken() async => null;
+  Future<String?> getRefreshToken() async => _onRead();
 
   @override
   Future<void> setRefreshToken(String? token) async {}
@@ -118,11 +118,32 @@ void main() {
       expect(await s.getAccessToken(), 'x');
     });
 
+    test('memory get/set refresh token', () async {
+      final s = MemoryTokenStorage(refreshToken: 'r');
+      expect(await s.getRefreshToken(), 'r');
+      await s.setRefreshToken('r2');
+      expect(await s.getRefreshToken(), 'r2');
+    });
+
+    test('memory clear drops both access and refresh tokens', () async {
+      final s = MemoryTokenStorage(accessToken: 'a', refreshToken: 'r');
+      await s.clear();
+      expect(await s.getAccessToken(), isNull);
+      expect(await s.getRefreshToken(), isNull);
+    });
+
     test('cached returns memory first', () async {
       final s = CachedTokenStorage(MemoryTokenStorage(accessToken: 'c'));
       expect(await s.getAccessToken(), 'c');
       s.updateAccessToken('new');
       expect(await s.getAccessToken(), 'new');
+    });
+
+    test('cached returns refresh token from memory first', () async {
+      final s = CachedTokenStorage(MemoryTokenStorage(refreshToken: 'rc'));
+      expect(await s.getRefreshToken(), 'rc');
+      s.updateRefreshToken('rnew');
+      expect(await s.getRefreshToken(), 'rnew');
     });
 
     test('cached persists in background', () async {
@@ -132,6 +153,45 @@ void main() {
       expect(await s.getAccessToken(), 'immediate');
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(await inner.getAccessToken(), 'immediate');
+    });
+
+    test('cached persists refresh token in background', () async {
+      final inner = MemoryTokenStorage();
+      final s = CachedTokenStorage(inner);
+      s.updateRefreshToken('immediate-refresh');
+      expect(await s.getRefreshToken(), 'immediate-refresh');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(await inner.getRefreshToken(), 'immediate-refresh');
+    });
+
+    test('cached refresh token read hits the delegate only once', () async {
+      var delegateReads = 0;
+      final inner = _CountingStorage(onRead: () {
+        delegateReads++;
+        return 'refresh-from-delegate';
+      });
+      final cached = CachedTokenStorage(inner);
+
+      expect(await cached.getRefreshToken(), 'refresh-from-delegate');
+      expect(delegateReads, 1);
+
+      expect(await cached.getRefreshToken(), 'refresh-from-delegate');
+      expect(delegateReads, 1,
+          reason: 'the second read must be served from the cache');
+    });
+
+    test('cached clear flushes a pending refresh-token write first', () async {
+      final delegate = _SlowTokenStorage();
+      final cached = CachedTokenStorage(delegate);
+
+      await cached.setRefreshToken('fresh-refresh-token');
+      // The delegate write is still in flight here; if it overtook clear()
+      // the refresh token would land on disk after logout.
+      await cached.clear();
+
+      expect(delegate.refreshToken, isNull,
+          reason: 'the pending refresh-token write must land before the clear');
+      expect(await cached.getRefreshToken(), isNull);
     });
   });
 
