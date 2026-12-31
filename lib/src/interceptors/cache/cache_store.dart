@@ -63,7 +63,7 @@ abstract class CacheStore {
 /// member of an interface even when a default body is supplied, so adding
 /// `keys()` to [CacheStore] would break every `implements CacheStore` in the
 /// wild. Stores that do not implement this simply make selective eviction a
-/// no-op. Same shape as `PeekableOfflineQueueStore` on the queue side.
+/// no-op.
 abstract class EnumerableCacheStore implements CacheStore {
   /// Every key currently held.
   ///

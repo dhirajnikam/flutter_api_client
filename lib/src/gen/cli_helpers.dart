@@ -46,9 +46,10 @@ String? packageImportFor(String packageRoot, String filePath) {
   final pubspec = File('$packageRoot/pubspec.yaml');
   if (!pubspec.existsSync()) return null;
 
-  final packageName = RegExp(r'^name:\s*([^\s#]+)', multiLine: true)
-      .firstMatch(pubspec.readAsStringSync())
-      ?.group(1);
+  final packageName = RegExp(
+    r'^name:\s*([^\s#]+)',
+    multiLine: true,
+  ).firstMatch(pubspec.readAsStringSync())?.group(1);
   if (packageName == null) return null;
 
   final root = packageRoot.replaceAll('\\', '/');

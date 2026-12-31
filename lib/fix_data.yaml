@@ -1,0 +1,113 @@
+# Data-driven fixes for `dart fix` (flutter_api_client 1.x -> 2.0).
+#
+# Format: https://github.com/flutter/flutter/blob/master/docs/contributing/Data-driven-Fixes.md
+# Each transform is tested by a `.dart` / `.dart.expect` pair in test_fixes/
+# (`cd test_fixes && dart fix --compare-to-golden`). Changes a fix cannot make
+# are in MIGRATION.md.
+#
+# `uris` lists both spellings of the public library so that older SDKs, which
+# matched pub-cache packages by the short form, still apply the fixes.
+
+version: 1
+transforms:
+  # ApiResult.dataOrNull -> data
+  - title: "Rename to 'data'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      getter: 'dataOrNull'
+      inClass: 'ApiResult'
+    changes:
+      - kind: 'rename'
+        newName: 'data'
+
+  # ApiResult.errorOrNull -> error
+  - title: "Rename to 'error'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      getter: 'errorOrNull'
+      inClass: 'ApiResult'
+    changes:
+      - kind: 'rename'
+        newName: 'error'
+
+  # CachedTokenStorage.updateAccessToken -> setAccessToken
+  - title: "Rename to 'setAccessToken'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      method: 'updateAccessToken'
+      inClass: 'CachedTokenStorage'
+    changes:
+      - kind: 'rename'
+        newName: 'setAccessToken'
+
+  # CachedTokenStorage.updateRefreshToken -> setRefreshToken
+  - title: "Rename to 'setRefreshToken'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      method: 'updateRefreshToken'
+      inClass: 'CachedTokenStorage'
+    changes:
+      - kind: 'rename'
+        newName: 'setRefreshToken'
+
+  # ApiClientInterface -> ApiClient
+  - title: "Rename to 'ApiClient'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      class: 'ApiClientInterface'
+    changes:
+      - kind: 'rename'
+        newName: 'ApiClient'
+
+  # ResponseType.stream -> ResponseType.bytes (1.x stream already behaved
+  # exactly like bytes)
+  - title: "Rename to 'bytes'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      constant: 'stream'
+      inEnum: 'ResponseType'
+    changes:
+      - kind: 'rename'
+        newName: 'bytes'
+
+  # ApiClientConfig(responseHandler:) -> ApiClientConfig(errorMessageExtractor:)
+  #
+  # Only the parameter name. The value's type changed too
+  # (ResponseHandlerInterface -> ErrorMessageExtractor), so a 1.x handler
+  # passed here still fails to compile until it is ported (MIGRATION.md).
+  - title: "Rename to 'errorMessageExtractor'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      constructor: ''
+      inClass: 'ApiClientConfig'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'responseHandler'
+        newName: 'errorMessageExtractor'
+
+  # RetryPolicyInterface -> RetryPolicy
+  - title: "Rename to 'RetryPolicy'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      class: 'RetryPolicyInterface'
+    changes:
+      - kind: 'rename'
+        newName: 'RetryPolicy'
+
+  # CachePolicyInterface -> CachePolicy
+  - title: "Rename to 'CachePolicy'"
+    date: 2026-12-02
+    element:
+      uris: ['flutter_api_client.dart', 'package:flutter_api_client/flutter_api_client.dart']
+      class: 'CachePolicyInterface'
+    changes:
+      - kind: 'rename'
+        newName: 'CachePolicy'

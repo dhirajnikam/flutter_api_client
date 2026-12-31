@@ -34,36 +34,24 @@ sealed class ApiResult<T> {
 
   /// The decoded response body. Non-null on [Success], null on [Failure].
   T? get data => switch (this) {
-        Success<T>(:final data) => data,
-        Failure<T>() => null,
-      };
+    Success<T>(:final data) => data,
+    Failure<T>() => null,
+  };
 
   /// The typed error. Non-null on [Failure], null on [Success].
   ApiException? get error => switch (this) {
-        Success<T>() => null,
-        Failure<T>(:final error) => error,
-      };
+    Success<T>() => null,
+    Failure<T>(:final error) => error,
+  };
 
   /// Human-readable error string. Shorthand for [error]?.message.
   String? get errorMessage => error?.message;
 
-  /// Alias for [data]. Returns the success value or null.
-  @Deprecated(
-    'Use data. To be removed in 2.0.0.',
-  )
-  T? get dataOrNull => data;
-
-  /// Alias for [error]. Returns the typed error or null.
-  @Deprecated(
-    'Use error. To be removed in 2.0.0.',
-  )
-  ApiException? get errorOrNull => error;
-
   /// HTTP status code. Present on both branches where available.
   int? get statusCode => switch (this) {
-        Success<T>(:final statusCode) => statusCode,
-        Failure<T>() => null,
-      };
+    Success<T>(:final statusCode) => statusCode,
+    Failure<T>() => null,
+  };
 
   /// Response headers.
   ///
@@ -72,34 +60,38 @@ sealed class ApiResult<T> {
   /// response (so header data is not silently dropped); for transport-level
   /// failures with no response, an empty map.
   Map<String, String> get headers => switch (this) {
-        Success<T>(:final headers) => headers,
-        Failure<T>(:final error) =>
-          error is HttpError ? error.headers : const {},
-      };
+    Success<T>(:final headers) => headers,
+    Failure<T>(:final error) => error is HttpError ? error.headers : const {},
+  };
 
   /// Pattern match success / failure exhaustively.
   R when<R>({
     required R Function(T data) success,
     required R Function(ApiException error) failure,
-  }) =>
-      switch (this) {
-        Success<T>(:final data) => success(data),
-        Failure<T>(:final error) => failure(error),
-      };
+  }) => switch (this) {
+    Success<T>(:final data) => success(data),
+    Failure<T>(:final error) => failure(error),
+  };
 
   /// Map the success value to another type, passing failure through unchanged.
   ApiResult<R> map<R>(R Function(T data) transform) => switch (this) {
-        Success<T>(:final data, :final statusCode, :final headers) =>
-          Success<R>(
-            transform(data),
-            statusCode: statusCode,
-            headers: headers,
-          ),
-        Failure<T>(:final error, :final statusCode) => Failure<R>(
-            error,
-            statusCode: statusCode,
-          ),
-      };
+    Success<T>(
+      :final data,
+      :final statusCode,
+      :final headers,
+      :final fromCache,
+    ) =>
+      Success<R>(
+        transform(data),
+        statusCode: statusCode,
+        headers: headers,
+        fromCache: fromCache,
+      ),
+    Failure<T>(:final error, :final statusCode) => Failure<R>(
+      error,
+      statusCode: statusCode,
+    ),
+  };
 
   /// Chain a result-producing step: on [Success] returns `transform(data)`,
   /// on [Failure] passes the failure through unchanged. Use to sequence
@@ -108,9 +100,9 @@ sealed class ApiResult<T> {
       switch (this) {
         Success<T>(:final data) => transform(data),
         Failure<T>(:final error, :final statusCode) => Failure<R>(
-            error,
-            statusCode: statusCode,
-          ),
+          error,
+          statusCode: statusCode,
+        ),
       };
 
   /// Map the failure's error, passing success through unchanged. Useful to
@@ -119,16 +111,16 @@ sealed class ApiResult<T> {
       switch (this) {
         Success<T>() => this,
         Failure<T>(:final error, :final statusCode) => Failure<T>(
-            transform(error),
-            statusCode: statusCode,
-          ),
+          transform(error),
+          statusCode: statusCode,
+        ),
       };
 
   /// The success value, or `orElse(error)` when this is a [Failure].
   T getOrElse(T Function(ApiException error) orElse) => switch (this) {
-        Success<T>(:final data) => data,
-        Failure<T>(:final error) => orElse(error),
-      };
+    Success<T>(:final data) => data,
+    Failure<T>(:final error) => orElse(error),
+  };
 
   /// Runs [action] with the success value, then returns this result unchanged
   /// so calls can be chained. No-op on [Failure].
@@ -149,7 +141,12 @@ sealed class ApiResult<T> {
 
 /// Successful API result carrying the decoded body.
 final class Success<T> extends ApiResult<T> {
-  const Success(this.data, {required this.statusCode, this.headers = const {}});
+  const Success(
+    this.data, {
+    required this.statusCode,
+    this.headers = const {},
+    this.fromCache = false,
+  });
 
   @override
   final T data;
@@ -159,12 +156,17 @@ final class Success<T> extends ApiResult<T> {
 
   @override
   final Map<String, String> headers;
+
+  /// `true` when the body came from the cache rather than the origin: a cache
+  /// hit, a 304 the cache revalidated, or the cached body served when the
+  /// network failed.
+  final bool fromCache;
 }
 
 /// Failed API result carrying a typed [ApiException].
 final class Failure<T> extends ApiResult<T> {
   const Failure(this.error, {int? statusCode})
-      : _explicitStatusCode = statusCode;
+    : _explicitStatusCode = statusCode;
 
   @override
   final ApiException error;

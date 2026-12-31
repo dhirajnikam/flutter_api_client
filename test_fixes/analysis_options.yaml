@@ -1,0 +1,3 @@
+# Intentionally empty: the .dart files here use the removed 1.x API, so they
+# do not compile. They are inputs for `dart fix --compare-to-golden`, and
+# the root analysis_options.yaml excludes this folder.

@@ -104,8 +104,7 @@ class QueryEncoder {
 String buildQueryString(
   Map<String, dynamic> params, [
   QueryEncoder encoder = const QueryEncoder(),
-]) =>
-    encoder.encode(params);
+]) => encoder.encode(params);
 
 /// Joins a base URL, endpoint and optional query parameters into a [Uri].
 ///

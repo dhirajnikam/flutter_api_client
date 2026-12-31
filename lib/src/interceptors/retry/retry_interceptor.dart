@@ -3,7 +3,7 @@ import '../../core/error_classification.dart';
 import '../../http/http_adapter.dart';
 import '../interceptor.dart';
 import '../internal_headers.dart';
-import 'retry_policy.dart';
+import '../../core/retry_policy.dart';
 
 /// Retries failed requests according to a [RetryPolicy].
 class RetryInterceptor extends Interceptor {
@@ -23,8 +23,12 @@ class RetryInterceptor extends Interceptor {
     // A cache-fabricated response (the 504 of a cacheOnly miss) is known
     // locally; backing off and retrying can never change it.
     if (isCacheFabricated(res)) return ResolveResult(res);
+    // Nor is a dedup follower's copy: its leader already did the retrying.
+    if (req.extra[sendStateKey] == SendState.neverSent) {
+      return ResolveResult(res);
+    }
     if (policy.shouldRetryResponse(res, attempt, method: req.method)) {
-      await Future.delayed(policy.delayFor(attempt, res));
+      await _backOff(req, policy.delayFor(attempt, res));
       return ProceedResult(_nextAttempt(req, attempt, mayHaveSent: true));
     }
     return ResolveResult(res);
@@ -37,34 +41,49 @@ class RetryInterceptor extends Interceptor {
   ) async {
     final policy = _policyFor(req);
     final (:attempt, :mayHaveSent) = _state(req);
-    if (policy.shouldRetryError(error, attempt, method: req.method)) {
-      await Future.delayed(policy.delayFor(attempt, null));
-      return ProceedResult(_nextAttempt(
-        req,
-        attempt,
-        mayHaveSent: mayHaveSent || !error.neverSent,
-      ));
+    // An open circuit (or a shared dedup failure) sent nothing: retrying it
+    // only delays the answer.
+    if (req.extra[sendStateKey] != SendState.neverSent &&
+        policy.shouldRetryError(error, attempt, method: req.method)) {
+      await _backOff(req, policy.delayFor(attempt, null));
+      return ProceedResult(
+        _nextAttempt(
+          req,
+          attempt,
+          mayHaveSent: mayHaveSent || !error.neverSent,
+        ),
+      );
     }
     // NetworkError.sent describes only the last attempt. If an earlier one may
     // have reached the server (e.g. a breaker opened between attempts), the
     // call as a whole is ambiguous, so do not let the final error claim
     // otherwise.
     if (error.neverSent && mayHaveSent) {
-      return RejectResult(NetworkError(
-        error.message,
-        // One hop to the transport cause; a breaker rejection has none, so it
-        // becomes the cause itself.
-        cause: error.cause ?? error,
-        stackTrace: error.stackTrace,
-      ));
+      return RejectResult(
+        NetworkError(
+          error.message,
+          // One hop to the transport cause; a breaker rejection has none, so it
+          // becomes the cause itself.
+          cause: error.cause ?? error,
+          stackTrace: error.stackTrace,
+        ),
+      );
     }
     return RejectResult(error);
   }
 
-  RetryPolicy _policyFor(InterceptedRequest req) {
-    final override = req.options.retryPolicy;
-    return override is RetryPolicy ? override : policy;
+  /// Waits out [delay], throwing the cancel error as soon as the request is
+  /// cancelled.
+  Future<void> _backOff(InterceptedRequest req, Duration delay) async {
+    final wait = Future<void>.delayed(delay);
+    final token = req.options.cancelToken;
+    if (token == null) return wait;
+    await Future.any([wait, token.whenCancelled]);
+    token.throwIfCancelled();
   }
+
+  RetryPolicy _policyFor(InterceptedRequest req) =>
+      req.options.retryPolicy ?? policy;
 
   /// The attempt number, and whether an earlier attempt may have reached the
   /// server.

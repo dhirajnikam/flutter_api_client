@@ -47,8 +47,10 @@ class PrettyLogger extends Interceptor {
   static const _red = '\u001B[31m';
   static const _grey = '\u001B[90m';
 
-  late final _redactor =
-      Redactor(headers: redactHeaders, bodyKeys: redactBodyKeys);
+  late final _redactor = Redactor(
+    headers: redactHeaders,
+    bodyKeys: redactBodyKeys,
+  );
 
   String _c(String code, String s) => useColors ? '$code$s$_reset' : s;
 

@@ -24,7 +24,7 @@ void main() {
         ..on('GET', RegExp(r'.*'), statusCode: 200, body: {'ok': true});
       final client = buildSyncClient(store, adapter: mock);
       final log = <String>[];
-      final sync = buildSync(client, store, log: log.add);
+      final sync = buildSync(client, log: log.add);
       addTearDown(sync.dispose);
 
       await client.post<dynamic>('comments', {'n': 1});

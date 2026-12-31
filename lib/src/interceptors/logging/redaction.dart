@@ -91,8 +91,8 @@ class Redactor {
   /// [headers] are matched case-insensitively, [bodyKeys] case- and
   /// separator-insensitively, so callers need not normalize either set.
   Redactor({required Set<String> headers, required Set<String> bodyKeys})
-      : _headers = {for (final name in headers) name.toLowerCase()},
-        _bodyKeys = {for (final key in bodyKeys) normalizeBodyKey(key)};
+    : _headers = {for (final name in headers) name.toLowerCase()},
+      _bodyKeys = {for (final key in bodyKeys) normalizeBodyKey(key)};
 
   final Set<String> _headers;
   final Set<String> _bodyKeys;

@@ -19,8 +19,10 @@ class FormUrlEncodedSerializer implements RequestBodySerializer {
     if (data == null) return null;
     if (data is Map) {
       return data.entries
-          .map((e) =>
-              '${Uri.encodeQueryComponent('${e.key}')}=${Uri.encodeQueryComponent('${e.value}')}')
+          .map(
+            (e) =>
+                '${Uri.encodeQueryComponent('${e.key}')}=${Uri.encodeQueryComponent('${e.value}')}',
+          )
           .join('&');
     }
     return data.toString();
@@ -71,8 +73,9 @@ void main() {
           baseUrl: 'https://api.example.com',
           adapter: mock,
           charset: const Latin1Charset(),
-          bodySerializer:
-              const JsonRequestBodySerializer(charset: Latin1Charset()),
+          bodySerializer: const JsonRequestBodySerializer(
+            charset: Latin1Charset(),
+          ),
         ),
       );
       // 'é' is 0xE9 in latin1 (one byte) vs 0xC3 0xA9 in UTF-8 (two bytes).

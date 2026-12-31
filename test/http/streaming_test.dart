@@ -60,8 +60,11 @@ class _BodyErrorClient extends http.BaseClient {
       controller.addError(error);
       await controller.close();
     }();
-    return http.StreamedResponse(controller.stream, status,
-        headers: const {'content-type': 'application/json'});
+    return http.StreamedResponse(
+      controller.stream,
+      status,
+      headers: const {'content-type': 'application/json'},
+    );
   }
 
   @override
@@ -104,8 +107,11 @@ class _ManualBodyClient extends http.BaseClient {
   int closeCalls = 0;
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    return http.StreamedResponse(body.stream, status,
-        headers: const {'content-type': 'application/octet-stream'});
+    return http.StreamedResponse(
+      body.stream,
+      status,
+      headers: const {'content-type': 'application/octet-stream'},
+    );
   }
 
   @override
@@ -173,124 +179,137 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(utf8.decode(collected), 'hello world');
-      expect(client.closeCalls, 1,
-          reason: 'owned client must be closed exactly once on normal done');
+      expect(
+        client.closeCalls,
+        1,
+        reason: 'owned client must be closed exactly once on normal done',
+      );
     });
 
-    test('cancel mid-stream surfaces CancelError, closes client once, no leak',
-        () async {
-      final client = _ManualClient();
-      final adapter = DefaultHttpAdapter(clientFactory: () => client);
-      final token = CancelToken();
+    test(
+      'cancel mid-stream surfaces CancelError, closes client once, no leak',
+      () async {
+        final client = _ManualClient();
+        final adapter = DefaultHttpAdapter(clientFactory: () => client);
+        final token = CancelToken();
 
-      final res = await adapter.sendStreaming(
-        AdapterRequest(
-          method: 'GET',
-          url: Uri.parse('https://example.com/stream'),
-          headers: const {},
-          timeout: const Duration(seconds: 5),
-          cancelToken: token,
-        ),
-      );
+        final res = await adapter.sendStreaming(
+          AdapterRequest(
+            method: 'GET',
+            url: Uri.parse('https://example.com/stream'),
+            headers: const {},
+            timeout: const Duration(seconds: 5),
+            cancelToken: token,
+          ),
+        );
 
-      Object? error;
-      final chunks = <String>[];
-      final done = Completer<void>();
-      res.bodyStream!.listen(
-        (c) => chunks.add(utf8.decode(c)),
-        onError: (Object e) {
-          error = e;
-        },
-        onDone: done.complete,
-        cancelOnError: false,
-      );
+        Object? error;
+        final chunks = <String>[];
+        final done = Completer<void>();
+        res.bodyStream!.listen(
+          (c) => chunks.add(utf8.decode(c)),
+          onError: (Object e) {
+            error = e;
+          },
+          onDone: done.complete,
+          cancelOnError: false,
+        );
 
-      // First chunk flows, then cancel before more arrives.
-      client.body.add(utf8.encode('partial'));
-      await Future<void>.delayed(Duration.zero);
-      token.cancel('user abort');
-      // After cancel, push another chunk; it must NOT be delivered.
-      client.body.add(utf8.encode('more'));
+        // First chunk flows, then cancel before more arrives.
+        client.body.add(utf8.encode('partial'));
+        await Future<void>.delayed(Duration.zero);
+        token.cancel('user abort');
+        // After cancel, push another chunk; it must NOT be delivered.
+        client.body.add(utf8.encode('more'));
 
-      await done.future;
-      await Future<void>.delayed(Duration.zero);
+        await done.future;
+        await Future<void>.delayed(Duration.zero);
 
-      expect(error, isA<CancelError>());
-      expect(chunks, ['partial'],
-          reason: 'a chunk arriving after cancel must not be delivered');
-      expect(client.closeCalls, 1,
-          reason: 'cancel must trigger exactly one owned-client close');
-    });
+        expect(error, isA<CancelError>());
+        expect(chunks, [
+          'partial',
+        ], reason: 'a chunk arriving after cancel must not be delivered');
+        expect(
+          client.closeCalls,
+          1,
+          reason: 'cancel must trigger exactly one owned-client close',
+        );
+      },
+    );
 
-    test('cancel before consumer subscribes still closes the owned client',
-        () async {
-      final client = _ManualClient();
-      final adapter = DefaultHttpAdapter(clientFactory: () => client);
-      final token = CancelToken();
+    test(
+      'cancel before consumer subscribes still closes the owned client',
+      () async {
+        final client = _ManualClient();
+        final adapter = DefaultHttpAdapter(clientFactory: () => client);
+        final token = CancelToken();
 
-      final res = await adapter.sendStreaming(
-        AdapterRequest(
-          method: 'GET',
-          url: Uri.parse('https://example.com/stream'),
-          headers: const {},
-          timeout: const Duration(seconds: 5),
-          cancelToken: token,
-        ),
-      );
+        final res = await adapter.sendStreaming(
+          AdapterRequest(
+            method: 'GET',
+            url: Uri.parse('https://example.com/stream'),
+            headers: const {},
+            timeout: const Duration(seconds: 5),
+            cancelToken: token,
+          ),
+        );
 
-      // Cancel BEFORE anyone subscribes (upstream sub is paused).
-      token.cancel('abort early');
-      await Future<void>.delayed(Duration.zero);
+        // Cancel BEFORE anyone subscribes (upstream sub is paused).
+        token.cancel('abort early');
+        await Future<void>.delayed(Duration.zero);
 
-      // Now subscribe; we must get the CancelError, and the client must close.
-      Object? error;
-      final done = Completer<void>();
-      res.bodyStream!.listen(
-        (_) {},
-        onError: (Object e) => error = e,
-        onDone: done.complete,
-        cancelOnError: false,
-      );
+        // Now subscribe; we must get the CancelError, and the client must close.
+        Object? error;
+        final done = Completer<void>();
+        res.bodyStream!.listen(
+          (_) {},
+          onError: (Object e) => error = e,
+          onDone: done.complete,
+          cancelOnError: false,
+        );
 
-      await done.future;
-      await Future<void>.delayed(Duration.zero);
+        await done.future;
+        await Future<void>.delayed(Duration.zero);
 
-      expect(error, isA<CancelError>());
-      expect(client.closeCalls, 1);
-    });
+        expect(error, isA<CancelError>());
+        expect(client.closeCalls, 1);
+      },
+    );
 
-    test('response size guard aborts the stream and closes the client',
-        () async {
-      final client = _ManualClient();
-      final adapter = DefaultHttpAdapter(clientFactory: () => client);
+    test(
+      'response size guard aborts the stream and closes the client',
+      () async {
+        final client = _ManualClient();
+        final adapter = DefaultHttpAdapter(clientFactory: () => client);
 
-      final res = await adapter.sendStreaming(
-        AdapterRequest(
-          method: 'GET',
-          url: Uri.parse('https://example.com/big'),
-          headers: const {},
-          timeout: const Duration(seconds: 5),
-          maxResponseBodyBytes: 4,
-        ),
-      );
+        final res = await adapter.sendStreaming(
+          AdapterRequest(
+            method: 'GET',
+            url: Uri.parse('https://example.com/big'),
+            headers: const {},
+            timeout: const Duration(seconds: 5),
+            maxResponseBodyBytes: 4,
+          ),
+        );
 
-      Object? error;
-      final done = Completer<void>();
-      res.bodyStream!.listen(
-        (_) {},
-        onError: (Object e) => error = e,
-        onDone: done.complete,
-        cancelOnError: false,
-      );
+        Object? error;
+        final done = Completer<void>();
+        res.bodyStream!.listen(
+          (_) {},
+          onError: (Object e) => error = e,
+          onDone: done.complete,
+          cancelOnError: false,
+        );
 
-      client.body.add(utf8.encode('this exceeds four bytes'));
-      await done.future;
-      await Future<void>.delayed(Duration.zero);
+        client.body.add(utf8.encode('this exceeds four bytes'));
+        await done.future;
+        await Future<void>.delayed(Duration.zero);
 
-      expect(error, isA<PayloadTooLargeError>());
-      expect((error as PayloadTooLargeError).limitBytes, 4);
-      expect(client.closeCalls, 1);
-    });
+        expect(error, isA<PayloadTooLargeError>());
+        expect((error as PayloadTooLargeError).limitBytes, 4);
+        expect(client.closeCalls, 1);
+      },
+    );
 
     test('upstream error propagates and closes the owned client', () async {
       final client = _ManualClient();
@@ -323,29 +342,34 @@ void main() {
       expect(client.closeCalls, 1);
     });
 
-    test('consumer cancel stops pulling upstream and closes the client',
-        () async {
-      final client = _ManualClient();
-      final adapter = DefaultHttpAdapter(clientFactory: () => client);
+    test(
+      'consumer cancel stops pulling upstream and closes the client',
+      () async {
+        final client = _ManualClient();
+        final adapter = DefaultHttpAdapter(clientFactory: () => client);
 
-      final res = await adapter.sendStreaming(
-        AdapterRequest(
-          method: 'GET',
-          url: Uri.parse('https://example.com/stream'),
-          headers: const {},
-          timeout: const Duration(seconds: 5),
-        ),
-      );
+        final res = await adapter.sendStreaming(
+          AdapterRequest(
+            method: 'GET',
+            url: Uri.parse('https://example.com/stream'),
+            headers: const {},
+            timeout: const Duration(seconds: 5),
+          ),
+        );
 
-      final sub = res.bodyStream!.listen((_) {});
-      client.body.add(utf8.encode('x'));
-      await Future<void>.delayed(Duration.zero);
-      await sub.cancel();
-      await Future<void>.delayed(Duration.zero);
+        final sub = res.bodyStream!.listen((_) {});
+        client.body.add(utf8.encode('x'));
+        await Future<void>.delayed(Duration.zero);
+        await sub.cancel();
+        await Future<void>.delayed(Duration.zero);
 
-      expect(client.closeCalls, 1,
-          reason: 'consumer cancel must release the owned client');
-    });
+        expect(
+          client.closeCalls,
+          1,
+          reason: 'consumer cancel must release the owned client',
+        );
+      },
+    );
 
     test('shared client is never closed by streaming cancel', () async {
       final client = _ManualClient();
@@ -379,45 +403,56 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       // tearDown will close it once; the adapter must not have closed it.
-      expect(client.closeCalls, 0,
-          reason: 'injected shared client must outlive a single request');
+      expect(
+        client.closeCalls,
+        0,
+        reason: 'injected shared client must outlive a single request',
+      );
     });
 
-    test('back-pressure: upstream stays paused until consumer subscribes',
-        () async {
-      final client = _ManualClient();
-      final adapter = DefaultHttpAdapter(clientFactory: () => client);
+    test(
+      'back-pressure: upstream stays paused until consumer subscribes',
+      () async {
+        final client = _ManualClient();
+        final adapter = DefaultHttpAdapter(clientFactory: () => client);
 
-      final res = await adapter.sendStreaming(
-        AdapterRequest(
-          method: 'GET',
-          url: Uri.parse('https://example.com/stream'),
-          headers: const {},
-          timeout: const Duration(seconds: 5),
-        ),
-      );
+        final res = await adapter.sendStreaming(
+          AdapterRequest(
+            method: 'GET',
+            url: Uri.parse('https://example.com/stream'),
+            headers: const {},
+            timeout: const Duration(seconds: 5),
+          ),
+        );
 
-      var received = '';
-      // Subscribe, immediately receive buffered data once resumed.
-      final done = Completer<void>();
-      client.body.add(utf8.encode('queued'));
-      await Future<void>.delayed(Duration.zero);
-      expect(client.body.hasListener, true,
-          reason: 'the adapter is subscribed to the upstream body');
-      expect(client.body.isPaused, true,
-          reason: 'but must not pull it until the consumer subscribes');
+        var received = '';
+        // Subscribe, immediately receive buffered data once resumed.
+        final done = Completer<void>();
+        client.body.add(utf8.encode('queued'));
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          client.body.hasListener,
+          true,
+          reason: 'the adapter is subscribed to the upstream body',
+        );
+        expect(
+          client.body.isPaused,
+          true,
+          reason: 'but must not pull it until the consumer subscribes',
+        );
 
-      res.bodyStream!.listen(
-        (c) => received += utf8.decode(c),
-        onDone: done.complete,
-      );
-      await client.body.close();
-      await done.future;
-      await Future<void>.delayed(Duration.zero);
+        res.bodyStream!.listen(
+          (c) => received += utf8.decode(c),
+          onDone: done.complete,
+        );
+        await client.body.close();
+        await done.future;
+        await Future<void>.delayed(Duration.zero);
 
-      expect(received, 'queued');
-      expect(client.closeCalls, 1);
-    });
+        expect(received, 'queued');
+        expect(client.closeCalls, 1);
+      },
+    );
   });
 
   // =========================================================================
@@ -427,56 +462,74 @@ void main() {
   // =========================================================================
   group('streaming transport adversity', () {
     test(
-        'stream() size guard aborts and surfaces PayloadTooLargeError to consumer',
-        () async {
-      final c = _ManualBodyClient();
-      final api = _clientFor(c, maxResp: 4);
-      final res = await api.stream('s');
-      expect(res.isSuccess, true, reason: 'headers arrive before the overflow');
-      final stream = res.data!.stream;
-      Object? err;
-      final done = Completer<void>();
-      stream.listen((_) {},
+      'stream() size guard aborts and surfaces PayloadTooLargeError to consumer',
+      () async {
+        final c = _ManualBodyClient();
+        final api = _clientFor(c, maxResp: 4);
+        final res = await api.stream('s');
+        expect(
+          res.isSuccess,
+          true,
+          reason: 'headers arrive before the overflow',
+        );
+        final stream = res.data!.stream;
+        Object? err;
+        final done = Completer<void>();
+        stream.listen(
+          (_) {},
           onError: (Object e) => err = e,
           onDone: done.complete,
-          cancelOnError: false);
-      c.body.add(utf8.encode('overflowing chunk'));
-      await done.future;
-      await Future<void>.delayed(Duration.zero);
-      expect(err, isA<PayloadTooLargeError>());
-      expect(c.closeCalls, 1, reason: 'owned client closed once on size abort');
-    });
+          cancelOnError: false,
+        );
+        c.body.add(utf8.encode('overflowing chunk'));
+        await done.future;
+        await Future<void>.delayed(Duration.zero);
+        expect(err, isA<PayloadTooLargeError>());
+        expect(
+          c.closeCalls,
+          1,
+          reason: 'owned client closed once on size abort',
+        );
+      },
+    );
 
-    test('stream() consumer cancel mid-flight releases the owned client',
-        () async {
-      final c = _ManualBodyClient();
-      final api = _clientFor(c);
-      final res = await api.stream('s');
-      final sub = res.data!.stream.listen((_) {});
-      c.body.add(utf8.encode('chunk'));
-      await Future<void>.delayed(Duration.zero);
-      await sub.cancel();
-      await Future<void>.delayed(Duration.zero);
-      expect(c.closeCalls, 1);
-    });
+    test(
+      'stream() consumer cancel mid-flight releases the owned client',
+      () async {
+        final c = _ManualBodyClient();
+        final api = _clientFor(c);
+        final res = await api.stream('s');
+        final sub = res.data!.stream.listen((_) {});
+        c.body.add(utf8.encode('chunk'));
+        await Future<void>.delayed(Duration.zero);
+        await sub.cancel();
+        await Future<void>.delayed(Duration.zero);
+        expect(c.closeCalls, 1);
+      },
+    );
 
-    test('stream() upstream reset mid-body propagates and closes client',
-        () async {
-      final c =
-          _BodyErrorClient(200, [utf8.encode('chunk')], const _Sock('reset'));
-      final api = _clientFor(c);
-      final res = await api.stream('s');
-      Object? err;
-      final done = Completer<void>();
-      res.data!.stream.listen((_) {},
+    test(
+      'stream() upstream reset mid-body propagates and closes client',
+      () async {
+        final c = _BodyErrorClient(200, [
+          utf8.encode('chunk'),
+        ], const _Sock('reset'));
+        final api = _clientFor(c);
+        final res = await api.stream('s');
+        Object? err;
+        final done = Completer<void>();
+        res.data!.stream.listen(
+          (_) {},
           onError: (Object e) => err = e,
           onDone: done.complete,
-          cancelOnError: false);
-      await done.future;
-      await Future<void>.delayed(Duration.zero);
-      expect(err, isA<_Sock>());
-      expect(c.closeCalls, 1);
-    });
+          cancelOnError: false,
+        );
+        await done.future;
+        await Future<void>.delayed(Duration.zero);
+        expect(err, isA<_Sock>());
+        expect(c.closeCalls, 1);
+      },
+    );
 
     test('HttpStreamResponse.toText decodes a chunked UTF-8 body', () async {
       final c = _ManualBodyClient();
@@ -503,15 +556,21 @@ void main() {
     });
 
     test('stream() error status drains body so client never leaks', () async {
-      final c = _FixedClient(500, utf8.encode('{"message":"boom"}'),
-          headers: const {'content-type': 'application/json'});
+      final c = _FixedClient(
+        500,
+        utf8.encode('{"message":"boom"}'),
+        headers: const {'content-type': 'application/json'},
+      );
       final api = _clientFor(c);
       final res = await api.stream('boom');
       expect(res.isFailure, true);
       expect(res.statusCode, 500);
       await Future<void>.delayed(Duration.zero);
-      expect(c.closeCalls, 1,
-          reason: 'unconsumed error stream is drained to drive cleanup');
+      expect(
+        c.closeCalls,
+        1,
+        reason: 'unconsumed error stream is drained to drive cleanup',
+      );
     });
   });
 }

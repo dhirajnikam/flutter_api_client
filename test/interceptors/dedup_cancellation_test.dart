@@ -15,10 +15,10 @@ InterceptedRequest _req(String endpoint, {CancelToken? token}) =>
     );
 
 AdapterResponse _ok() => AdapterResponse(
-      statusCode: 200,
-      headers: const {'content-type': 'application/json'},
-      bodyBytes: _b('{}'),
-    );
+  statusCode: 200,
+  headers: const {'content-type': 'application/json'},
+  bodyBytes: _b('{}'),
+);
 
 void main() {
   group('DedupInterceptor — cancellation isolation', () {
@@ -39,16 +39,22 @@ void main() {
           .run(request: _req('/feed'), transport: transport)
           .then<Object>((r) => r, onError: (Object e) => e);
       await Future<void>.delayed(Duration.zero);
-      final followerFuture =
-          chain.run(request: _req('/feed'), transport: transport);
+      final followerFuture = chain.run(
+        request: _req('/feed'),
+        transport: transport,
+      );
       await Future<void>.delayed(Duration.zero);
       leaderGate.complete();
 
       expect(await leaderOutcome, isA<CancelError>());
       final follower = await followerFuture;
-      expect(follower.statusCode, 200,
-          reason: "the follower's own token was never cancelled, so it must "
-              'fall back to its own request');
+      expect(
+        follower.statusCode,
+        200,
+        reason:
+            "the follower's own token was never cancelled, so it must "
+            'fall back to its own request',
+      );
       expect(calls, 2);
     });
 
@@ -58,8 +64,10 @@ void main() {
       Future<AdapterResponse> transport(InterceptedRequest req) =>
           leaderGate.future;
 
-      final leaderFuture =
-          chain.run(request: _req('/slow'), transport: transport);
+      final leaderFuture = chain.run(
+        request: _req('/slow'),
+        transport: transport,
+      );
       await Future<void>.delayed(Duration.zero);
 
       final token = CancelToken();
@@ -73,8 +81,11 @@ void main() {
 
       await expectLater(followerFuture, throwsA(isA<CancelError>()));
       sw.stop();
-      expect(sw.elapsed, lessThan(const Duration(seconds: 5)),
-          reason: 'the follower must not block on the leader or waitTimeout');
+      expect(
+        sw.elapsed,
+        lessThan(const Duration(seconds: 5)),
+        reason: 'the follower must not block on the leader or waitTimeout',
+      );
 
       leaderGate.complete(_ok());
       final leader = await leaderFuture;

@@ -37,11 +37,11 @@ class _ChunkedClient extends http.BaseClient {
 }
 
 ApiClient _clientWith(http.Client inner) => ApiClient(
-      ApiClientConfig(
-        baseUrl: 'https://api.example.com',
-        adapter: DefaultHttpAdapter(client: inner),
-      ),
-    );
+  ApiClientConfig(
+    baseUrl: 'https://api.example.com',
+    adapter: DefaultHttpAdapter(client: inner),
+  ),
+);
 
 void main() {
   group('Feature: download progress (onReceiveProgress)', () {
@@ -70,8 +70,12 @@ void main() {
 
       expect(res.isSuccess, true);
       expect(res.data, {'ok': true});
-      expect(received, [4, 8, 11],
-          reason: 'one cumulative callback per chunk, ending at the body size');
+      const cumulative = [4, 8, 11];
+      expect(
+        received,
+        cumulative,
+        reason: 'one cumulative callback per chunk, ending at the body size',
+      );
       expect(reportedTotal, total, reason: 'total is the Content-Length');
     });
   });
@@ -97,8 +101,11 @@ void main() {
       expect(sent, isNotEmpty, reason: 'send progress must be reported');
       expect(reportedTotal, isNotNull);
       expect(reportedTotal! > 0, true, reason: 'encoded body has a length');
-      expect(sent.last, reportedTotal,
-          reason: 'final sent equals the total body size');
+      expect(
+        sent.last,
+        reportedTotal,
+        reason: 'final sent equals the total body size',
+      );
     });
   });
 }

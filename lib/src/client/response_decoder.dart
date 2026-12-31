@@ -1,12 +1,18 @@
+import '../core/headers.dart';
 import '../core/api_exception.dart';
 import '../core/api_result.dart';
 import '../core/response_type.dart';
 import '../core/serialization.dart';
 import '../http/http_adapter.dart';
+import '../interceptors/internal_headers.dart';
 
-/// True if [body] looks like HTML / plain text rather than JSON. Shared by the
-/// default `ResponseHandler` and [ResponseDecoder], so a custom handler cannot
-/// change how decode errors are worded.
+/// Marks the [ParseError] of a success reply that was an HTML page: a captive
+/// portal or an app's fallback route, not the API accepting a request.
+final htmlReplies = Expando<bool>();
+
+/// True if [body] looks like HTML / plain text rather than JSON. Shared by
+/// `DefaultErrorMessageExtractor` and [ResponseDecoder], so a custom extractor
+/// cannot change how decode errors are worded.
 bool looksLikeHtmlOrText(String body) {
   final t = body.trim();
   if (t.isEmpty) return false;
@@ -40,8 +46,9 @@ class ResponseDecoder {
   final ResponseJsonCodec jsonCodec;
   final bool Function(int statusCode) isSuccessStatus;
 
-  /// Message for a failed response; `null` falls back to `HTTP <status>`.
-  final String? Function(AdapterResponse res) errorMessage;
+  /// Message for a failed response, given its body decoded with [jsonCodec]
+  /// (`null` when empty or undecodable); `null` falls back to `HTTP <status>`.
+  final String? Function(AdapterResponse res, Object? body) errorMessage;
 
   /// The result for [res]. Never throws.
   ApiResult<T> read<T>(
@@ -51,7 +58,8 @@ class ResponseDecoder {
   ) {
     try {
       if (!isSuccessStatus(res.statusCode)) {
-        return failure<T>(res, body: _error<T>(res, type, decoder));
+        final json = _errorJson(res);
+        return _failure<T>(res, json, _error<T>(res, type, decoder, json));
       }
       final parsed = _success<T>(res, type, decoder);
       final T value;
@@ -68,17 +76,32 @@ class ResponseDecoder {
           stackTrace: st,
         );
       }
-      return Success<T>(value,
-          statusCode: res.statusCode, headers: res.headers);
+      return Success<T>(
+        value,
+        statusCode: res.statusCode,
+        headers: res.headers,
+        fromCache: isServedFromCache(res),
+      );
     } on ApiException catch (e) {
-      return Failure<T>(e, statusCode: res.statusCode);
+      var error = e;
+      final contentType = headerValue(res.headers, 'content-type') ?? '';
+      if (e is ParseError && contentType.contains('text/html')) {
+        // A fresh instance: the marker must not stick to a const one.
+        error = ParseError(e.message, cause: e.cause, stackTrace: e.stackTrace);
+        htmlReplies[error] = true;
+      }
+      return Failure<T>(error, statusCode: res.statusCode);
     }
   }
 
-  /// An [HttpError] failure for [res], carrying the informational [body].
-  Failure<T> failure<T>(AdapterResponse res, {Object? body}) => Failure<T>(
+  /// An [HttpError] failure for [res], with no informational body.
+  Failure<T> failure<T>(AdapterResponse res) =>
+      _failure<T>(res, _errorJson(res), null);
+
+  Failure<T> _failure<T>(AdapterResponse res, Object? json, Object? body) =>
+      Failure<T>(
         HttpError(
-          errorMessage(res) ?? 'HTTP ${res.statusCode}',
+          errorMessage(res, json) ?? 'HTTP ${res.statusCode}',
           statusCode: res.statusCode,
           body: body,
           headers: res.headers,
@@ -95,7 +118,6 @@ class ResponseDecoder {
   ) {
     switch (type) {
       case ResponseType.bytes:
-      case ResponseType.stream:
         return res.bodyBytes;
       case ResponseType.plainText:
         return _text(res.bodyBytes);
@@ -114,6 +136,17 @@ class ResponseDecoder {
     }
   }
 
+  /// An error body decoded with [jsonCodec], or `null` when it is empty or
+  /// cannot be decoded. Decoded once per failure and shared by the message
+  /// extractor and [_error].
+  Object? _errorJson(AdapterResponse res) {
+    try {
+      return _json(res.bodyBytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Body of an error response. It is only informational (the failure is
   /// already an `HttpError`), so a missing, malformed, or HTML body degrades
   /// to `null`, and a failing [decoder] to the raw JSON.
@@ -121,10 +154,10 @@ class ResponseDecoder {
     AdapterResponse res,
     ResponseType type,
     T Function(Object json)? decoder,
+    Object? json,
   ) {
     switch (type) {
       case ResponseType.bytes:
-      case ResponseType.stream:
         return res.bodyBytes;
       case ResponseType.plainText:
         try {
@@ -133,17 +166,11 @@ class ResponseDecoder {
           return null;
         }
       case ResponseType.json:
-        final Object? parsed;
+        if (decoder == null || json == null) return json;
         try {
-          parsed = _json(res.bodyBytes);
-        } on ParseError {
-          return null;
-        }
-        if (decoder == null || parsed == null) return parsed;
-        try {
-          return decoder(parsed);
+          return decoder(json);
         } catch (_) {
-          return parsed;
+          return json;
         }
     }
   }

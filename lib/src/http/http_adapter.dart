@@ -1,8 +1,9 @@
-import 'dart:typed_data';
-
+import '../core/adapter_response.dart';
 import '../core/cancel_token.dart';
 import '../core/form_data.dart';
 import '../core/request_options.dart';
+
+export '../core/adapter_response.dart';
 
 /// Low-level request passed to an [HttpAdapter].
 class AdapterRequest {
@@ -57,32 +58,6 @@ class AdapterRequest {
 
   /// Reject the response if its body exceeds this many bytes.
   final int? maxResponseBodyBytes;
-}
-
-/// Low-level response returned by an [HttpAdapter].
-class AdapterResponse {
-  AdapterResponse({
-    required this.statusCode,
-    required this.headers,
-    required this.bodyBytes,
-    this.reasonPhrase,
-    this.bodyStream,
-  });
-
-  final int statusCode;
-
-  final Map<String, String> headers;
-
-  /// Buffered response body. Empty when [bodyStream] carries the body instead.
-  final Uint8List bodyBytes;
-
-  /// HTTP reason phrase, if the transport reported one.
-  final String? reasonPhrase;
-
-  /// When non-null, the body has not been buffered into [bodyBytes] and is
-  /// instead available as a live byte stream. Produced by
-  /// [StreamingHttpAdapter.sendStreaming].
-  final Stream<List<int>>? bodyStream;
 }
 
 /// Pluggable transport. Swap out [DefaultHttpAdapter] for `cupertino_http`,

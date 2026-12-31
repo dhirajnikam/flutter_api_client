@@ -48,11 +48,9 @@
 /// final client = ApiClient(
 ///   ApiClientConfig(
 ///     baseUrl: 'https://api.example.com',
-///     interceptors: [
-///       RetryInterceptor(policy: RetryPolicy()),
-///       CacheInterceptor(store: MemoryCacheStore()),
-///       PrettyLogger(),
-///     ],
+///     retry: RetryInterceptor(policy: RetryPolicy()),
+///     cache: CacheInterceptor(store: MemoryCacheStore()),
+///     attemptInterceptors: [PrettyLogger()],
 ///   ),
 /// );
 ///
@@ -71,16 +69,17 @@ export 'src/core/api_exception.dart';
 export 'src/core/api_result.dart';
 export 'src/core/cancel_token.dart';
 export 'src/core/form_data.dart';
-export 'src/core/policies.dart';
+export 'src/core/cache_policy.dart';
 export 'src/core/query.dart';
 export 'src/core/request_options.dart';
 export 'src/core/response_type.dart';
+export 'src/core/retry_policy.dart';
 export 'src/core/serialization.dart';
 
 // Client
 export 'src/client/api_client.dart';
 export 'src/client/api_client_config.dart';
-export 'src/client/response_handler.dart';
+export 'src/client/error_message_extractor.dart';
 
 // Auth
 export 'src/auth/auth_interceptor.dart';
@@ -98,7 +97,6 @@ export 'src/http/mock_adapter.dart';
 export 'src/interceptors/interceptor.dart';
 export 'src/interceptors/interceptor_chain.dart';
 export 'src/interceptors/cache/cache_interceptor.dart';
-export 'src/interceptors/cache/cache_policy.dart';
 export 'src/interceptors/cache/cache_store.dart';
 export 'src/interceptors/cache/hive_cache_store.dart';
 export 'src/interceptors/cache/memory_cache_store.dart';
@@ -107,15 +105,14 @@ export 'src/interceptors/dedup/dedup_interceptor.dart';
 export 'src/interceptors/logging/curl_logger.dart';
 export 'src/interceptors/logging/pretty_logger.dart';
 export 'src/interceptors/retry/retry_interceptor.dart';
-export 'src/interceptors/retry/retry_policy.dart';
 
 // Offline queue
 export 'src/offline/hive_offline_queue_store.dart';
-export 'src/offline/offline_auto_replay.dart';
 export 'src/offline/offline_mutations.dart';
-export 'src/offline/offline_queue.dart';
-export 'src/offline/offline_queue_interceptor.dart';
-export 'src/offline/offline_queue_replayer.dart';
+export 'src/interceptors/offline_queue/offline_queue.dart';
+export 'src/interceptors/offline_queue/offline_queue_interceptor.dart';
+export 'src/offline/offline_queue_replayer.dart'
+    show OfflineReplayReport, ReplayOutcome;
 export 'src/offline/offline_sync_manager.dart';
 
 // Spec

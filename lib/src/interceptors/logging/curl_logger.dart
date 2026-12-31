@@ -21,8 +21,10 @@ class CurlLogger extends Interceptor {
   /// (case- and separator-insensitive).
   final Set<String> redactBodyKeys;
 
-  late final _redactor =
-      Redactor(headers: redactHeaders, bodyKeys: redactBodyKeys);
+  late final _redactor = Redactor(
+    headers: redactHeaders,
+    bodyKeys: redactBodyKeys,
+  );
 
   @override
   Future<InterceptorResult> onRequest(InterceptedRequest req) async {
@@ -34,7 +36,8 @@ class CurlLogger extends Interceptor {
     final buf = StringBuffer('curl -X ${req.method}');
     req.headers.forEach((k, v) {
       buf.write(
-          " -H '${_shellQuote('$k: ${_redactor.requestHeader(req, k, v)}')}'");
+        " -H '${_shellQuote('$k: ${_redactor.requestHeader(req, k, v)}')}'",
+      );
     });
     if (req.data != null && !req.isMultipart) {
       final body = _redactor.requestBody(req.data as Object);

@@ -25,65 +25,87 @@ void main() {
           bodyBytes: _b('"v"'),
         ),
       );
-      final client = ApiClient(ApiClientConfig.test(
-        baseUrl: 'https://api.example.com',
-        adapter: mock,
-        interceptors: [
-          CacheInterceptor(
+      final client = ApiClient(
+        ApiClientConfig.test(
+          baseUrl: 'https://api.example.com',
+          adapter: mock,
+          cache: CacheInterceptor(
             store: MemoryCacheStore(),
             defaultPolicy: CachePolicy.cacheFirst(),
           ),
-        ],
-      ));
+        ),
+      );
       return (client: client, mock: mock);
     }
 
-    test('reserved and revalidation headers do not change request identity',
-        () async {
-      final (:client, :mock) = cached();
-      await client.get<dynamic>('r');
-      final second = await client.get<dynamic>(
-        'r',
-        options: const RequestOptions(headers: {
-          'x-fac-offline-replay': '1',
-          'X-Fac-Anything': 'whatever',
-          'if-none-match': 'W/"v1"',
-        }),
-      );
-      expect(second.data, 'v');
-      expect(mock.received, hasLength(1),
-          reason: 'same identity => served from the first request\'s entry');
-    });
+    test(
+      'reserved and revalidation headers do not change request identity',
+      () async {
+        final (:client, :mock) = cached();
+        await client.get<dynamic>('r');
+        final second = await client.get<dynamic>(
+          'r',
+          options: const RequestOptions(
+            headers: {
+              'x-fac-offline-replay': '1',
+              'X-Fac-Anything': 'whatever',
+              'if-none-match': 'W/"v1"',
+            },
+          ),
+        );
+        expect(second.data, 'v');
+        expect(
+          mock.received,
+          hasLength(1),
+          reason: 'same identity => served from the first request\'s entry',
+        );
+      },
+    );
 
     test('a meaningful header (Accept) DOES change request identity', () async {
       final (:client, :mock) = cached();
-      await client.get<dynamic>('r',
-          options: const RequestOptions(headers: {'Accept': 'a'}));
-      await client.get<dynamic>('r',
-          options: const RequestOptions(headers: {'Accept': 'b'}));
-      expect(mock.received, hasLength(2),
-          reason: 'different Accept => different cache entry');
+      await client.get<dynamic>(
+        'r',
+        options: const RequestOptions(headers: {'Accept': 'a'}),
+      );
+      await client.get<dynamic>(
+        'r',
+        options: const RequestOptions(headers: {'Accept': 'b'}),
+      );
+      expect(
+        mock.received,
+        hasLength(2),
+        reason: 'different Accept => different cache entry',
+      );
     });
 
     test('reserved x-fac-* request headers never reach the adapter', () async {
       final mock = MockAdapter();
       mock.on('GET', RegExp(r'/r$'), statusCode: 200, body: {'ok': true});
-      final client = ApiClient(ApiClientConfig.test(
-          baseUrl: 'https://api.example.com', adapter: mock));
+      final client = ApiClient(
+        ApiClientConfig.test(baseUrl: 'https://api.example.com', adapter: mock),
+      );
       await client.get<dynamic>(
         'r',
-        options: const RequestOptions(headers: {
-          'Authorization': 'Bearer x',
-          'x-fac-retry-attempt': '2',
-          'X-Fac-Dedup-Key': 'k',
-          'Accept': 'application/json',
-        }),
+        options: const RequestOptions(
+          headers: {
+            'Authorization': 'Bearer x',
+            'x-fac-retry-attempt': '2',
+            'X-Fac-Dedup-Key': 'k',
+            'Accept': 'application/json',
+          },
+        ),
       );
       final sent = mock.received.single.headers;
-      expect(sent.keys.where((k) => k.toLowerCase().startsWith('x-fac-')),
-          isEmpty);
-      expect(sent['Authorization'], 'Bearer x',
-          reason: 'Authorization is NOT internal — it goes on the wire');
+      expect(
+        sent.keys.where((k) => k.toLowerCase().startsWith('x-fac-')),
+        isEmpty,
+      );
+      expect(
+        sent['Authorization'],
+        'Bearer x',
+        reason: 'Authorization is NOT internal — it goes on the wire',
+      );
       expect(sent['Accept'], 'application/json');
     });
   });

@@ -1,61 +1,64 @@
 import 'package:flutter_api_client/flutter_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-ApiSpec _minimalSpec() => ApiSpec(
+ApiSpec _minimalSpec() =>
+    ApiSpec(
       title: 'Test API',
       version: '1.0.0',
       baseUrl: 'https://api.example.com',
     )..group('Users', (g) {
-        g.endpoint(
-          'GET /users',
-          summary: 'List users',
-          responses: [
-            ResponseExample.ok({'users': []})
-          ],
-        );
-        g.endpoint(
-          'GET /users/{id}',
-          pathParams: {'id': Schema.integer(required: true)},
-          responses: [
-            ResponseExample.ok({'id': 1, 'name': 'Alice'})
-          ],
-        );
-      });
+      g.endpoint(
+        'GET /users',
+        summary: 'List users',
+        responses: [
+          ResponseExample.ok({'users': []}),
+        ],
+      );
+      g.endpoint(
+        'GET /users/{id}',
+        pathParams: {'id': Schema.integer(required: true)},
+        responses: [
+          ResponseExample.ok({'id': 1, 'name': 'Alice'}),
+        ],
+      );
+    });
 
-ApiSpec _authSpec() => ApiSpec(
+ApiSpec _authSpec() =>
+    ApiSpec(
       title: 'Auth API',
       version: '1.0.0',
       baseUrl: 'https://api.example.com',
     )..group('Auth', (g) {
-        g.endpoint(
-          'POST /auth/login',
-          auth: false,
-          request: RequestExample(
-            body: {'email': 'a@b.com', 'password': 'secret'},
-            schema: Schema.object({
-              'email': Schema.string(required: true),
-              'password': Schema.string(minLength: 8, required: true),
-            }),
-          ),
-          responses: [
-            ResponseExample.ok({'token': 'jwt'}),
-            ResponseExample.error(401, {'message': 'invalid credentials'}),
-          ],
-        );
-      });
+      g.endpoint(
+        'POST /auth/login',
+        auth: false,
+        request: RequestExample(
+          body: {'email': 'a@b.com', 'password': 'secret'},
+          schema: Schema.object({
+            'email': Schema.string(required: true),
+            'password': Schema.string(minLength: 8, required: true),
+          }),
+        ),
+        responses: [
+          ResponseExample.ok({'token': 'jwt'}),
+          ResponseExample.error(401, {'message': 'invalid credentials'}),
+        ],
+      );
+    });
 
-ApiSpec _protectedSpec() => ApiSpec(
+ApiSpec _protectedSpec() =>
+    ApiSpec(
       title: 'Protected API',
       version: '1.0.0',
       baseUrl: 'https://api.example.com',
     )..group('Items', (g) {
-        g.endpoint(
-          'POST /items',
-          responses: [
-            ResponseExample.created({'id': 1})
-          ],
-        );
-      });
+      g.endpoint(
+        'POST /items',
+        responses: [
+          ResponseExample.created({'id': 1}),
+        ],
+      );
+    });
 
 void main() {
   group('TestGenerator', () {
@@ -155,9 +158,11 @@ void main() {
       for (var i = 1; i < lines.length; i++) {
         final closesBlock = lines[i].trimLeft().startsWith('}');
         if (closesBlock) {
-          expect(lines[i - 1].trim(), isNotEmpty,
-              reason:
-                  'blank line before "${lines[i].trim()}" at line ${i + 1}');
+          expect(
+            lines[i - 1].trim(),
+            isNotEmpty,
+            reason: 'blank line before "${lines[i].trim()}" at line ${i + 1}',
+          );
         }
       }
     });
@@ -165,23 +170,23 @@ void main() {
 
   group('TestGenerator — special-character escaping', () {
     test('escapes quotes, dollar signs and backslashes in body examples', () {
-      final spec = ApiSpec(
-        title: 'T',
-        version: '1',
-        baseUrl: 'https://api.example.com',
-      )..group('Items', (g) {
-          g.endpoint(
-            'POST /items',
-            request: const RequestExample(body: {
-              'name': "O'Brien",
-              'note': r'pa$word',
-              'path': r'C:\tmp',
-            }),
-            responses: [
-              ResponseExample.created({'id': 1})
-            ],
-          );
-        });
+      final spec =
+          ApiSpec(title: 'T', version: '1', baseUrl: 'https://api.example.com')
+            ..group('Items', (g) {
+              g.endpoint(
+                'POST /items',
+                request: const RequestExample(
+                  body: {
+                    'name': "O'Brien",
+                    'note': r'pa$word',
+                    'path': r'C:\tmp',
+                  },
+                ),
+                responses: [
+                  ResponseExample.created({'id': 1}),
+                ],
+              );
+            });
 
       final src = TestGenerator(spec).generate();
 
@@ -195,13 +200,11 @@ void main() {
 
   group('TestGenerator — unsupported HTTP methods', () {
     test('skips HEAD endpoints instead of emitting client.head()', () {
-      final spec = ApiSpec(
-        title: 'T',
-        version: '1',
-        baseUrl: 'https://api.example.com',
-      )..group('Ping', (g) {
-          g.endpoint('HEAD /ping', responses: [ResponseExample.ok({})]);
-        });
+      final spec =
+          ApiSpec(title: 'T', version: '1', baseUrl: 'https://api.example.com')
+            ..group('Ping', (g) {
+              g.endpoint('HEAD /ping', responses: [ResponseExample.ok({})]);
+            });
 
       final src = TestGenerator(spec).generate();
 
@@ -221,9 +224,7 @@ void main() {
         'POST /auth/login',
         request: RequestExample(
           body: const {'email': 'a@b.com'},
-          schema: Schema.object({
-            'email': Schema.string(required: true),
-          }),
+          schema: Schema.object({'email': Schema.string(required: true)}),
         ),
         response: ResponseExample.ok(const {'token': 'jwt'}),
       );
@@ -248,9 +249,7 @@ void main() {
       spec.endpoint(
         'GET /search',
         request: RequestExample(
-          schema: Schema.object({
-            'q': Schema.string(required: true),
-          }),
+          schema: Schema.object({'q': Schema.string(required: true)}),
         ),
         response: ResponseExample.ok(const {'hits': []}),
       );

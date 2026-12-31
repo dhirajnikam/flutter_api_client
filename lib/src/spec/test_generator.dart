@@ -1,4 +1,5 @@
 import 'api_spec.dart';
+import 'schema.dart';
 import 'path_placeholder.dart';
 import 'spec_text.dart';
 
@@ -11,11 +12,7 @@ class TestGenerator {
   ///
   /// [specImport] is the import added to the generated test so it can resolve
   /// the spec variable; [specSymbol] is that variable's identifier.
-  TestGenerator(
-    this.spec, {
-    this.specImport,
-    this.specSymbol = 'spec',
-  });
+  TestGenerator(this.spec, {this.specImport, this.specSymbol = 'spec'});
 
   /// The spec the generated tests exercise.
   final ApiSpec spec;
@@ -87,14 +84,13 @@ class TestGenerator {
       String expectation, {
       int? override,
       String? bodyLiteral,
-    }) =>
-        [
-          "    test('$title — $name', () async {",
-          _clientSetup(override == null ? null : "'$title': $override"),
-          _callLine(ep, concretePath, bodyLiteral: bodyLiteral),
-          '      expect($expectation);',
-          '    });',
-        ].join('\n');
+    }) => [
+      "    test('$title — $name', () async {",
+      _clientSetup(override == null ? null : "'$title': $override"),
+      _callLine(ep, concretePath, bodyLiteral: bodyLiteral),
+      '      expect($expectation);',
+      '    });',
+    ].join('\n');
 
     final blocks = [block('happy path', 'res.isSuccess, true')];
 
@@ -108,27 +104,33 @@ class TestGenerator {
     if (schema != null &&
         hasRequiredMember &&
         _bodyMethods.contains(ep.method.toUpperCase())) {
-      blocks.add(block(
-        'schema validation rejects bad body',
-        'res.statusCode, 422',
-        bodyLiteral: '<String, dynamic>{}',
-      ));
+      blocks.add(
+        block(
+          'schema validation rejects bad body',
+          'res.statusCode, 422',
+          bodyLiteral: '<String, dynamic>{}',
+        ),
+      );
     }
 
     if (ep.auth) {
-      blocks.add(block(
-        'auth required returns 401',
-        'res.statusCode, 401',
-        override: 401,
-      ));
+      blocks.add(
+        block(
+          'auth required returns 401',
+          'res.statusCode, 401',
+          override: 401,
+        ),
+      );
     }
 
     for (final r in ep.responses.where((r) => !r.isSuccess)) {
-      blocks.add(block(
-        'returns ${r.statusCode}',
-        'res.statusCode, ${r.statusCode}',
-        override: r.statusCode,
-      ));
+      blocks.add(
+        block(
+          'returns ${r.statusCode}',
+          'res.statusCode, ${r.statusCode}',
+          override: r.statusCode,
+        ),
+      );
     }
 
     return blocks;
@@ -140,9 +142,9 @@ class TestGenerator {
     final adapter = statusOverride == null
         ? 'SpecMockAdapter($specSymbol)'
         : 'SpecMockAdapter(\n'
-            '            $specSymbol,\n'
-            '            statusOverrides: const {$statusOverride},\n'
-            '          )';
+              '            $specSymbol,\n'
+              '            statusOverrides: const {$statusOverride},\n'
+              '          )';
     return '      final client = ApiClient(\n'
         '        ApiClientConfig.test(\n'
         "          baseUrl: '${_escapeDartString(spec.baseUrl)}',\n"
@@ -157,10 +159,39 @@ class TestGenerator {
     if (!_bodyMethods.contains(ep.method.toUpperCase())) {
       return "      final res = await client.$method<dynamic>('$escapedPath');";
     }
-    final body = ep.request?.body;
-    final literal = bodyLiteral ??
+    final schema = ep.request?.schema;
+    final body = ep.request?.body ?? (schema == null ? null : _sample(schema));
+    final literal =
+        bodyLiteral ??
         (body != null ? _dartLiteral(body) : '<String, dynamic>{}');
     return "      final res = await client.$method<dynamic>('$escapedPath', $literal);";
+  }
+
+  /// A value that passes [schema], for a request documented without an example.
+  Object? _sample(Schema schema) {
+    final given = schema.example ?? schema.enumValues?.firstOrNull;
+    if (given != null) return given;
+    switch (schema.type) {
+      case 'string':
+        if (schema.format == 'email') return 'user@example.com';
+        final length = schema.minLength ?? 1;
+        final max = schema.maxLength;
+        return 'a' * (max != null && max < length ? max : length);
+      case 'integer':
+      case 'number':
+        final max = schema.maximum;
+        final value = schema.minimum ?? (max != null && max < 1 ? max : 1);
+        return schema.type == 'integer' ? value.ceil() : value;
+      case 'boolean':
+        return true;
+      case 'array':
+        return const <Object?>[];
+      default:
+        return {
+          for (final e in (schema.properties ?? const {}).entries)
+            if (e.value.required) e.key: _sample(e.value),
+        };
+    }
   }
 
   String _dartLiteral(Object? value) {

@@ -16,15 +16,18 @@ void main() {
 
     test('list of scalars is indexed into bracketed field keys', () {
       final fd = FormData.fromMap({
-        'tags': ['x', 'y']
+        'tags': ['x', 'y'],
       });
       expect(fd.fields, {'tags[0]': 'x', 'tags[1]': 'y'});
     });
 
     test('a single MultipartFile becomes a file part', () {
       final fd = FormData.fromMap({
-        'doc': http.MultipartFile.fromBytes('doc', utf8.encode('hi'),
-            filename: 'a.txt'),
+        'doc': http.MultipartFile.fromBytes(
+          'doc',
+          utf8.encode('hi'),
+          filename: 'a.txt',
+        ),
       });
       expect(fd.files, hasLength(1));
       expect(fd.isNotEmpty, true);
